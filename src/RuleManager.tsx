@@ -22,10 +22,21 @@ export default function RuleManager({ scope }: { scope?: string }) {
   const [id, setId] = useState<number | undefined>();
   const [q, setQ] = useState('');
   const [pick, setPick] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
 
   const reset = () => {
     setF(blank);
     setId(undefined);
+  };
+
+  const exitSelect = () => {
+    setSelecting(false);
+    setSelected([]);
+  };
+
+  const toggleSelect = (rid: number) => {
+    setSelected((prev) => (prev.includes(rid) ? prev.filter((x) => x !== rid) : [...prev, rid]));
   };
 
   const save = () => {
@@ -69,49 +80,110 @@ export default function RuleManager({ scope }: { scope?: string }) {
       },
     ]);
 
+  const delSelected = () => {
+    if (selected.length === 0) return;
+    Alert.alert('Delete selected rules', `Delete ${selected.length} ${selected.length === 1 ? 'rule' : 'rules'}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          WG.deleteRules(selected);
+          if (id !== undefined && selected.includes(id)) reset();
+          exitSelect();
+          refresh();
+        },
+      },
+    ]);
+  };
+
+  const batchEnable = (v: boolean) => {
+    if (selected.length === 0) return;
+    WG.setRulesEnabled(selected, v);
+    exitSelect();
+    refresh();
+  };
+
   const match = (r: WG.Rule) => !q.trim() || r.word.toLowerCase().includes(q.trim().toLowerCase());
   const mine = rules.filter((r) => match(r) && (!scope || r.apps.includes(scope)));
   const globals = scope ? rules.filter((r) => match(r) && r.apps.length === 0) : [];
+  const visibleIds = mine.map((r) => r.id!).filter((x) => x !== undefined);
+  const allSelected = visibleIds.length > 0 && visibleIds.every((x) => selected.includes(x));
 
-  const card = (r: WG.Rule, readonly?: boolean) => (
-    <Card key={r.id} style={{ padding: 12, marginBottom: 8, opacity: r.enabled ? 1 : 0.55 }}>
-      <Pressable onPress={readonly ? undefined : () => edit(r)}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1, gap: 3, paddingRight: 8 }}>
-            <Row style={{ flexWrap: 'wrap' }}>
-              <T size={15} bold>{r.word}</T>
-              <Badge label={r.mode} tone={modeTone[r.mode]} />
-            </Row>
-            <T size={12} color={C.mute} numberOfLines={1}>
-              {[
-                r.misspell ? 'Misspellings' : 'Exact',
-                r.variants.length ? `+${r.variants.length} variants` : null,
-                r.apps.length ? r.apps.map(appName).join(', ') : 'All apps',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </T>
-          </View>
-          {readonly ? null : (
-            <Row style={{ gap: 6 }}>
-              <Switch
-                value={r.enabled}
-                trackColor={{ false: C.line, true: C.accentSoft }}
-                thumbColor={r.enabled ? C.accent : C.mute}
-                onValueChange={(v) => {
-                  WG.setRuleEnabled(r.id!, v);
-                  refresh();
-                }}
+  const card = (r: WG.Rule, readonly?: boolean) => {
+    const rid = r.id!;
+    const isSel = !readonly && selecting && selected.includes(rid);
+    return (
+      <Card
+        key={rid}
+        style={{
+          padding: 12,
+          marginBottom: 8,
+          opacity: r.enabled || isSel ? 1 : 0.55,
+          borderColor: isSel ? C.accent : C.line,
+          backgroundColor: isSel ? C.cardAlt : C.card,
+        }}
+      >
+        <Pressable
+          onPress={
+            readonly
+              ? undefined
+              : selecting
+              ? () => toggleSelect(rid)
+              : () => edit(r)
+          }
+          onLongPress={
+            readonly
+              ? undefined
+              : () => {
+                  setSelecting(true);
+                  setSelected((prev) => (prev.includes(rid) ? prev : [...prev, rid]));
+                }
+          }
+        >
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flex: 1, gap: 3, paddingRight: 8 }}>
+              <Row style={{ flexWrap: 'wrap' }}>
+                <T size={15} bold>{r.word}</T>
+                <Badge label={r.mode} tone={modeTone[r.mode]} />
+              </Row>
+              <T size={12} color={C.mute} numberOfLines={1}>
+                {[
+                  r.misspell ? 'Misspellings' : 'Exact',
+                  r.variants.length ? `+${r.variants.length} variants` : null,
+                  r.apps.length ? r.apps.map(appName).join(', ') : 'All apps',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </T>
+            </View>
+            {readonly ? null : selecting ? (
+              <Ionicons
+                name={isSel ? 'checkmark-circle' : 'ellipse-outline'}
+                size={22}
+                color={isSel ? C.accent : C.mute}
               />
-              <Pressable onPress={() => del(r)} hitSlop={8} style={{ padding: 4 }}>
-                <Ionicons name="trash-outline" size={18} color={C.bad} />
-              </Pressable>
-            </Row>
-          )}
-        </Row>
-      </Pressable>
-    </Card>
-  );
+            ) : (
+              <Row style={{ gap: 6 }}>
+                <Switch
+                  value={r.enabled}
+                  trackColor={{ false: C.line, true: C.accentSoft }}
+                  thumbColor={r.enabled ? C.accent : C.mute}
+                  onValueChange={(v) => {
+                    WG.setRuleEnabled(rid, v);
+                    refresh();
+                  }}
+                />
+                <Pressable onPress={() => del(r)} hitSlop={8} style={{ padding: 4 }}>
+                  <Ionicons name="trash-outline" size={18} color={C.bad} />
+                </Pressable>
+              </Row>
+            )}
+          </Row>
+        </Pressable>
+      </Card>
+    );
+  };
 
   return (
     <View>
@@ -165,8 +237,47 @@ export default function RuleManager({ scope }: { scope?: string }) {
       </Card>
 
       <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-        <T size={12} color={C.mute} bold>RULES ({mine.length}) · TAP TO EDIT</T>
+        <T size={12} color={C.mute} bold>
+          {selecting ? `SELECTED (${selected.length})` : `RULES (${mine.length}) · TAP TO EDIT · HOLD TO SELECT`}
+        </T>
+        {mine.length > 0 ? (
+          <Pressable
+            onPress={() => {
+              if (selecting) exitSelect();
+              else {
+                setSelecting(true);
+                setSelected([]);
+              }
+            }}
+          >
+            <T size={12} bold color={C.accent}>{selecting ? 'Done' : 'Select'}</T>
+          </Pressable>
+        ) : null}
       </Row>
+
+      {selecting ? (
+        <Card style={{ padding: 10, marginBottom: 10 }}>
+          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+            <Btn
+              size="sm"
+              kind="secondary"
+              title={allSelected ? 'None' : 'All'}
+              onPress={() => setSelected(allSelected ? [] : visibleIds)}
+            />
+            <Btn size="sm" kind="secondary" title="Enable" onPress={() => batchEnable(true)} />
+            <Btn size="sm" kind="secondary" title="Disable" onPress={() => batchEnable(false)} />
+            <Btn
+              style={{ flex: 1 }}
+              size="sm"
+              kind="danger"
+              icon="trash-outline"
+              title={`Delete (${selected.length})`}
+              onPress={delSelected}
+            />
+          </Row>
+        </Card>
+      ) : null}
+
       <Input
         value={q}
         onChangeText={setQ}

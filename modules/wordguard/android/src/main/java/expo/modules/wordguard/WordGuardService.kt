@@ -101,7 +101,7 @@ class WordGuardService : AccessibilityService() {
       return
     }
 
-    val raw = node.text?.toString() ?: e.text?.joinToString("") ?: return
+    val raw = node.text?.toString()?.takeIf { it.isNotEmpty() } ?: e.text?.joinToString("") ?: return
     val text = Normalizer.normalize(raw, Normalizer.Form.NFC)
     if (key == lastSetKey && text == lastSetValue && System.currentTimeMillis() - lastSetAt < 350L) return
 

@@ -165,7 +165,15 @@ class WordGuardModule : Module() {
     Function("getRules") { db().rulesJson() }
     Function("saveRule") { json: String -> db().saveRule(json) }
     Function("deleteRule") { id: Int -> db().deleteRule(id.toLong()) }
+    Function("deleteRules") { json: String ->
+      val a = JSONArray(json)
+      db().deleteRules((0 until a.length()).map { a.getLong(it) })
+    }
     Function("setRuleEnabled") { id: Int, v: Boolean -> db().setEnabled(id.toLong(), v) }
+    Function("setRulesEnabled") { json: String, v: Boolean ->
+      val a = JSONArray(json)
+      db().setRulesEnabled((0 until a.length()).map { a.getLong(it) }, v)
+    }
     Function("getHistory") { limit: Int -> db().historyJson(limit) }
     Function("clearHistory") { db().clearHistory() }
     Function("getStats") { db().statsJson() }

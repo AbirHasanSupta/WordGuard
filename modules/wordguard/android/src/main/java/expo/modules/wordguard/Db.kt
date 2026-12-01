@@ -92,8 +92,37 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
   }
 
   @Synchronized
+  fun deleteRules(ids: List<Long>) {
+    if (ids.isEmpty()) return
+    val d = writableDatabase
+    d.beginTransaction()
+    try {
+      for (id in ids) d.delete("rules", "id=?", arrayOf(id.toString()))
+      d.setTransactionSuccessful()
+    } finally {
+      d.endTransaction()
+    }
+    cache = null
+  }
+
+  @Synchronized
   fun setEnabled(id: Long, v: Boolean) {
     writableDatabase.execSQL("UPDATE rules SET enabled=? WHERE id=?", arrayOf<Any>(if (v) 1 else 0, id))
+    cache = null
+  }
+
+  @Synchronized
+  fun setRulesEnabled(ids: List<Long>, v: Boolean) {
+    if (ids.isEmpty()) return
+    val d = writableDatabase
+    d.beginTransaction()
+    try {
+      val flag = if (v) 1 else 0
+      for (id in ids) d.execSQL("UPDATE rules SET enabled=? WHERE id=?", arrayOf<Any>(flag, id))
+      d.setTransactionSuccessful()
+    } finally {
+      d.endTransaction()
+    }
     cache = null
   }
 
