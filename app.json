@@ -2,12 +2,12 @@
   "expo": {
     "name": "WordGuard",
     "slug": "wordguard",
-    "version": "1.2.0",
+    "version": "2.0.0",
     "description": "Private, on-device word alerts and filtering for the apps you choose.",
     "scheme": "wordguard",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0e1116",
+    "backgroundColor": "#07090E",
     "icon": "./assets/icon.png",
     "platforms": [
       "android"
@@ -38,7 +38,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#0e1116"
+          "backgroundColor": "#07090E"
         }
       ],
       "expo-status-bar"

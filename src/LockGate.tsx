@@ -5,15 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../modules/wordguard';
 import { useWG } from './useWG';
 import { useLock } from './LockContext';
-import { Btn, C, Card, T } from './ui';
+import { Badge, Btn, C, Card, T } from './ui';
 
 export default function LockGate({ children }: { children: ReactNode }) {
   const [cfg] = useWG(WG.getSettings, 0);
   const { unlocked, requireUnlock } = useLock();
   const prompted = useRef(false);
 
-  const lockEnabled = WG.getSettings().lockEnabled;
-  const locked = lockEnabled && !unlocked;
+  const locked = cfg.lockEnabled && !unlocked;
 
   useFocusEffect(
     useCallback(() => {
@@ -34,24 +33,48 @@ export default function LockGate({ children }: { children: ReactNode }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg, justifyContent: 'center', padding: 24 }}>
-      <Card style={{ alignItems: 'center', paddingVertical: 28, gap: 10 }}>
+      <Card variant="elevated" style={{ alignItems: 'center', paddingVertical: 32, paddingHorizontal: 24, gap: 12 }}>
         <View
           style={{
-            width: 52,
-            height: 52,
-            borderRadius: 26,
+            width: 76,
+            height: 76,
+            borderRadius: 38,
             backgroundColor: C.accentSoft,
+            borderWidth: 1,
+            borderColor: C.accentBorder,
             alignItems: 'center',
             justifyContent: 'center',
+            marginBottom: 4,
           }}
         >
-          <Ionicons name="lock-closed" size={24} color={C.accent} />
+          <View
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: 26,
+              backgroundColor: C.card,
+              borderWidth: 1,
+              borderColor: C.accentBorder,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="shield-half" size={24} color={C.accent} />
+          </View>
         </View>
-        <T size={17} bold>Protected</T>
-        <T size={13} color={C.mute} style={{ textAlign: 'center' }}>
-          Unlock to view or edit rules and settings.
+
+        <Badge icon="lock-closed" label="Protected Vault" tone="accent" />
+        <T size={20} bold style={{ marginTop: 2 }}>Authentication Required</T>
+        <T size={13} color={C.mute} style={{ textAlign: 'center', lineHeight: 19 }}>
+          Rules, per-app controls, and protection settings are locked to prevent accidental or unauthorized changes.
         </T>
-        <Btn style={{ marginTop: 6, minWidth: 160 }} icon="key-outline" title="Unlock" onPress={() => requireUnlock()} />
+
+        <Btn
+          style={{ marginTop: 8, width: '100%' }}
+          icon={cfg.lockBiometric ? 'finger-print' : 'key-outline'}
+          title={cfg.lockBiometric ? 'Unlock with Biometrics / PIN' : 'Unlock with PIN'}
+          onPress={() => requireUnlock()}
+        />
       </Card>
     </View>
   );

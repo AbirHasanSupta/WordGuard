@@ -1,14 +1,18 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, Pressable, View } from 'react-native';
+import { Animated, AppState, Modal, Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../modules/wordguard';
-import { Btn, C, Card, Input, Row, T } from './ui';
+import { useToast } from './ToastContext';
+import { Btn, C, IconCircle, Row, ScalePressable, T } from './ui';
 
 type PinMode = 'verify' | 'setup' | null;
 
 type LockCtxValue = {
   unlocked: boolean;
+  lockEnabled: boolean;
+  refreshLock: () => void;
   requireUnlock: (onSuccess?: () => void) => void;
   openPinSetup: (onSuccess?: () => void) => void;
   lockNow: () => void;
@@ -16,6 +20,8 @@ type LockCtxValue = {
 
 const LockCtx = createContext<LockCtxValue>({
   unlocked: false,
+  lockEnabled: false,
+  refreshLock: () => {},
   requireUnlock: (fn) => fn?.(),
   openPinSetup: () => {},
   lockNow: () => {},
@@ -23,17 +29,47 @@ const LockCtx = createContext<LockCtxValue>({
 
 export const useLock = () => useContext(LockCtx);
 
+const KEYS = [
+  ['1', '2', '3'],
+  ['4', '5', '6'],
+  ['7', '8', '9'],
+  ['bio', '0', 'del'],
+] as const;
+
 export function LockProvider({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const { showToast } = useToast();
   const [unlocked, setUnlocked] = useState(false);
+  const [lockEnabled, setLockEnabled] = useState(() => WG.getSettings().lockEnabled);
   const [mode, setMode] = useState<PinMode>(null);
   const [pin, setPin] = useState('');
   const [firstPin, setFirstPin] = useState('');
   const [err, setErr] = useState('');
+  const [bioAvailable, setBioAvailable] = useState(false);
   const pendingCb = useRef<(() => void) | undefined>(undefined);
   const authenticating = useRef(false);
+  const shake = useRef(new Animated.Value(0)).current;
+
+  const triggerShake = useCallback(() => {
+    shake.setValue(0);
+    Animated.sequence([
+      Animated.timing(shake, { toValue: 10, duration: 50, useNativeDriver: true }),
+      Animated.timing(shake, { toValue: -10, duration: 50, useNativeDriver: true }),
+      Animated.timing(shake, { toValue: 7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shake, { toValue: -7, duration: 50, useNativeDriver: true }),
+      Animated.timing(shake, { toValue: 0, duration: 40, useNativeDriver: true }),
+    ]).start();
+  }, [shake]);
+
+  const refreshLock = useCallback(() => {
+    setLockEnabled(WG.getSettings().lockEnabled);
+  }, []);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        refreshLock();
+      }
       if (state === 'background' && !authenticating.current) {
         setUnlocked(false);
         setMode(null);
@@ -43,7 +79,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => sub.remove();
-  }, []);
+  }, [refreshLock]);
 
   const closeModal = () => {
     setMode(null);
@@ -53,7 +89,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
     pendingCb.current = undefined;
   };
 
-  const completeSuccess = () => {
+  const completeSuccess = (toastMsg?: string) => {
     const cb = pendingCb.current;
     setUnlocked(true);
     setMode(null);
@@ -61,8 +97,32 @@ export function LockProvider({ children }: { children: ReactNode }) {
     setFirstPin('');
     setErr('');
     pendingCb.current = undefined;
+    if (toastMsg) showToast(toastMsg, 'ok');
     cb?.();
   };
+
+  const tryBiometric = useCallback(async (hasPinFallback: boolean): Promise<boolean> => {
+    authenticating.current = true;
+    try {
+      const hasHw = await LocalAuthentication.hasHardwareAsync();
+      const enrolled = hasHw && (await LocalAuthentication.isEnrolledAsync());
+      setBioAvailable(enrolled);
+      if (enrolled) {
+        const res = await LocalAuthentication.authenticateAsync({
+          promptMessage: 'Unlock WordGuard',
+          cancelLabel: hasPinFallback ? 'Use PIN' : 'Cancel',
+          disableDeviceFallback: hasPinFallback,
+        });
+        if (res.success) {
+          return true;
+        }
+      }
+    } catch {
+    } finally {
+      authenticating.current = false;
+    }
+    return false;
+  }, []);
 
   const openPinSetup = useCallback((onSuccess?: () => void) => {
     pendingCb.current = onSuccess;
@@ -81,25 +141,12 @@ export function LockProvider({ children }: { children: ReactNode }) {
       }
 
       if (cfg.lockBiometric) {
-        authenticating.current = true;
-        try {
-          const hasHw = await LocalAuthentication.hasHardwareAsync();
-          const enrolled = hasHw && (await LocalAuthentication.isEnrolledAsync());
-          if (enrolled) {
-            const res = await LocalAuthentication.authenticateAsync({
-              promptMessage: 'Unlock WordGuard',
-              cancelLabel: cfg.hasPin ? 'Use PIN' : 'Cancel',
-              disableDeviceFallback: cfg.hasPin,
-            });
-            if (res.success) {
-              setUnlocked(true);
-              onSuccess?.();
-              return;
-            }
-          }
-        } catch {
-        } finally {
-          authenticating.current = false;
+        const ok = await tryBiometric(cfg.hasPin);
+        if (ok) {
+          setUnlocked(true);
+          setMode(null);
+          onSuccess?.();
+          return;
         }
       }
 
@@ -110,13 +157,14 @@ export function LockProvider({ children }: { children: ReactNode }) {
         setMode('verify');
       }
     },
-    [unlocked]
+    [unlocked, tryBiometric]
   );
 
-  const submitPin = () => {
-    const clean = pin.trim();
+  const submitPin = (val = pin) => {
+    const clean = val.trim();
     if (clean.length < 4) {
       setErr('Enter at least 4 digits');
+      triggerShake();
       return;
     }
     if (mode === 'verify') {
@@ -125,6 +173,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
       } else {
         setErr('Incorrect PIN');
         setPin('');
+        triggerShake();
       }
       return;
     }
@@ -134,69 +183,237 @@ export function LockProvider({ children }: { children: ReactNode }) {
         setPin('');
         setErr('');
       } else if (clean !== firstPin) {
-        setErr('PINs do not match, try again');
+        setErr('PINs did not match. Enter new PIN again.');
         setFirstPin('');
         setPin('');
+        triggerShake();
       } else {
         WG.setPin(clean);
-        completeSuccess();
+        completeSuccess('PIN saved');
       }
     }
   };
 
+  const pressDigit = (d: string) => {
+    setErr('');
+    setPin((prev) => (prev.length < 8 ? prev + d : prev));
+  };
+
+  const pressBackspace = () => {
+    setErr('');
+    setPin((prev) => prev.slice(0, -1));
+  };
+
+  const dotCount = Math.max(4, Math.min(8, pin.length || 4));
+  const cfg = WG.getSettings();
+  const showBioKey = mode === 'verify' && cfg.lockBiometric && bioAvailable;
+
   return (
-    <LockCtx.Provider value={{ unlocked, requireUnlock, openPinSetup, lockNow: () => setUnlocked(false) }}>
+    <LockCtx.Provider
+      value={{
+        unlocked,
+        lockEnabled,
+        refreshLock,
+        requireUnlock,
+        openPinSetup,
+        lockNow: () => {
+          setUnlocked(false);
+          showToast('Vault locked', 'accent');
+        },
+      }}
+    >
       {children}
-      <Modal visible={mode !== null} transparent animationType="fade" onRequestClose={closeModal}>
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: 'rgba(0,0,0,0.72)',
-            justifyContent: 'center',
-            padding: 20,
-          }}
-        >
-          <Card style={{ padding: 20 }}>
-            <Row style={{ justifyContent: 'space-between', marginBottom: 10 }}>
-              <Row>
-                <Ionicons name="lock-closed" size={18} color={C.accent} />
-                <T size={16} bold>
-                  {mode === 'verify'
-                    ? 'Enter PIN'
-                    : firstPin
-                    ? 'Confirm PIN'
-                    : 'Set 4+ digit PIN'}
-                </T>
+      <Modal visible={mode !== null} transparent statusBarTranslucent animationType="slide" onRequestClose={closeModal}>
+        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+          <Pressable
+            onPress={closeModal}
+            style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(3,5,10,0.78)' }}
+          />
+          <View
+            style={{
+              backgroundColor: C.card,
+              borderTopLeftRadius: 28,
+              borderTopRightRadius: 28,
+              borderTopWidth: 1,
+              borderLeftWidth: 1,
+              borderRightWidth: 1,
+              borderColor: C.lineStrong,
+              paddingHorizontal: 22,
+              paddingTop: 12,
+              paddingBottom: Math.max(20, insets.bottom + 12),
+            }}
+          >
+            <View style={{ alignItems: 'center', marginBottom: 10 }}>
+              <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: C.lineStrong }} />
+            </View>
+
+            <Row style={{ justifyContent: 'space-between', marginBottom: 14 }}>
+              <Row style={{ gap: 10 }}>
+                <IconCircle
+                  icon={mode === 'setup' ? 'key-outline' : 'lock-closed-outline'}
+                  tone="accent"
+                  size={38}
+                  iconSize={18}
+                />
+                <View>
+                  <T size={17} bold>
+                    {mode === 'verify'
+                      ? 'Enter Security PIN'
+                      : firstPin
+                      ? 'Confirm Your PIN'
+                      : 'Create Security PIN'}
+                  </T>
+                  <T size={12} color={C.mute}>
+                    {mode === 'verify'
+                      ? '4 to 8 digits required'
+                      : firstPin
+                      ? 'Re-enter the same digits to confirm'
+                      : 'Choose 4 to 8 digits'}
+                  </T>
+                </View>
               </Row>
-              <Pressable onPress={closeModal} hitSlop={10}>
-                <Ionicons name="close" size={20} color={C.mute} />
+              <Pressable
+                onPress={closeModal}
+                hitSlop={10}
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  backgroundColor: C.cardAlt,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="close" size={18} color={C.textSecondary} />
               </Pressable>
             </Row>
 
-            <Input
-              value={pin}
-              onChangeText={(t) => {
-                setPin(t.replace(/[^0-9]/g, ''));
-                setErr('');
+            <Animated.View
+              style={{
+                transform: [{ translateX: shake }],
+                alignItems: 'center',
+                paddingVertical: 14,
               }}
-              placeholder="••••"
-              keyboardType="number-pad"
-              secureTextEntry
-              maxLength={8}
-              autoFocus
-              onSubmitEditing={submitPin}
-            />
-            {err ? <T size={12} color={C.bad} style={{ marginTop: 6 }}>{err}</T> : null}
+            >
+              <Row style={{ gap: 12, justifyContent: 'center' }}>
+                {Array.from({ length: dotCount }).map((_, idx) => {
+                  const filled = idx < pin.length;
+                  return (
+                    <View
+                      key={idx}
+                      style={{
+                        width: 15,
+                        height: 15,
+                        borderRadius: 8,
+                        backgroundColor: filled ? (err ? C.bad : C.accent) : 'transparent',
+                        borderWidth: 1.5,
+                        borderColor: err ? C.bad : filled ? C.accent : C.lineStrong,
+                      }}
+                    />
+                  );
+                })}
+              </Row>
+              <View style={{ minHeight: 20, marginTop: 10, justifyContent: 'center' }}>
+                {err ? (
+                  <T size={12} color={C.bad} semi>{err}</T>
+                ) : (
+                  <T size={12} color={C.dim}>
+                    {pin.length > 0 ? `${pin.length} digits entered` : 'Tap digits below'}
+                  </T>
+                )}
+              </View>
+            </Animated.View>
 
-            <Row style={{ marginTop: 14 }}>
+            <View style={{ gap: 10, marginTop: 4 }}>
+              {KEYS.map((row, rIdx) => (
+                <Row key={rIdx} style={{ gap: 10 }}>
+                  {row.map((k) => {
+                    if (k === 'bio') {
+                      if (!showBioKey) {
+                        return <View key={k} style={{ flex: 1, height: 54 }} />;
+                      }
+                      return (
+                        <ScalePressable
+                          key={k}
+                          style={{ flex: 1 }}
+                          onPress={async () => {
+                            const ok = await tryBiometric(true);
+                            if (ok) completeSuccess();
+                          }}
+                        >
+                          <View
+                            style={{
+                              height: 54,
+                              borderRadius: 16,
+                              backgroundColor: C.accentSoft,
+                              borderWidth: 1,
+                              borderColor: C.accentBorder,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Ionicons name="finger-print" size={24} color={C.accent} />
+                          </View>
+                        </ScalePressable>
+                      );
+                    }
+                    if (k === 'del') {
+                      return (
+                        <ScalePressable
+                          key={k}
+                          style={{ flex: 1 }}
+                          onPress={pressBackspace}
+                          disabled={pin.length === 0}
+                        >
+                          <View
+                            style={{
+                              height: 54,
+                              borderRadius: 16,
+                              backgroundColor: C.cardAlt,
+                              borderWidth: 1,
+                              borderColor: C.line,
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Ionicons name="backspace-outline" size={22} color={C.textSecondary} />
+                          </View>
+                        </ScalePressable>
+                      );
+                    }
+                    return (
+                      <ScalePressable key={k} style={{ flex: 1 }} onPress={() => pressDigit(k)}>
+                        <View
+                          style={{
+                            height: 54,
+                            borderRadius: 16,
+                            backgroundColor: C.cardAlt,
+                            borderWidth: 1,
+                            borderColor: C.line,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <T size={21} bold tabular>{k}</T>
+                        </View>
+                      </ScalePressable>
+                    );
+                  })}
+                </Row>
+              ))}
+            </View>
+
+            <Row style={{ marginTop: 14, gap: 10 }}>
               <Btn style={{ flex: 1 }} kind="secondary" title="Cancel" onPress={closeModal} />
               <Btn
-                style={{ flex: 1, opacity: pin.trim().length >= 4 ? 1 : 0.45 }}
-                title={mode === 'setup' && !firstPin ? 'Next' : 'Confirm'}
-                onPress={submitPin}
+                style={{ flex: 1.4 }}
+                disabled={pin.trim().length < 4}
+                icon={mode === 'setup' && !firstPin ? 'arrow-forward' : 'checkmark'}
+                title={mode === 'setup' && !firstPin ? 'Continue' : mode === 'setup' ? 'Save PIN' : 'Unlock'}
+                onPress={() => submitPin(pin)}
               />
             </Row>
-          </Card>
+          </View>
         </View>
       </Modal>
     </LockCtx.Provider>
