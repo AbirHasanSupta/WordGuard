@@ -1,5 +1,6 @@
 import { ScrollView, Switch, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as WG from '../../modules/wordguard';
 import { useWG } from '../../src/useWG';
 import { appName } from '../../src/apps';
@@ -9,12 +10,16 @@ import { Badge, C, Card, Row, T } from '../../src/ui';
 export default function Detail() {
   const params = useLocalSearchParams<{ pkg: string | string[] }>();
   const pkg = Array.isArray(params.pkg) ? (params.pkg[0] ?? '') : (params.pkg ?? '');
+  const insets = useSafeAreaInsets();
   const [cfg, refresh] = useWG(WG.getApps, 0);
   const on = WG.isAppOn(cfg, pkg);
   const ao = cfg.alertOnly.includes(pkg);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={{ padding: 16, paddingBottom: Math.max(24, insets.bottom + 12) }}
+      keyboardShouldPersistTaps="handled"
+    >
       <Stack.Screen options={{ title: appName(pkg) }} />
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
@@ -39,7 +44,7 @@ export default function Detail() {
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
             <T semi>Alert only</T>
-            <T color={C.mute} size={12}>Notify without deleting text in this app</T>
+            <T color={C.mute} size={12}>Notify without deleting text</T>
           </View>
           <Switch
             value={ao}

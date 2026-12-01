@@ -1,28 +1,26 @@
 import { useState } from 'react';
-import { Alert, ScrollView, Share, Switch, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Switch, TextInput, View } from 'react-native';
 import Constants from 'expo-constants';
+import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../../modules/wordguard';
 import { useWG } from '../../src/useWG';
-import { Badge, Btn, C, Card, Chip, Row, SectionHeader, T } from '../../src/ui';
+import { Badge, Btn, C, Card, Chip, Row, T } from '../../src/ui';
 
 type Key = Exclude<keyof WG.Settings, 'pausedUntil' | 'delayMs'>;
 
-const protectionRows: { k: Key; t: string; d: string }[] = [
-  { k: 'monitoring', t: 'Master protection', d: 'Enable or pause WordGuard across all apps' },
-  { k: 'keepAlive', t: 'Background service & notification', d: 'Keeps WordGuard running in background even when closed from Recents' },
-  { k: 'variations', t: 'Word variations', d: 'Also match endings like -ing, -ed, -s, -er' },
-  { k: 'cutFallback', t: 'Cut fallback', d: 'If direct removal fails, select and cut text (uses clipboard)' },
+const toggles: { k: Key; t: string; d: string }[] = [
+  { k: 'monitoring', t: 'Protection enabled', d: 'Master switch for all apps' },
+  { k: 'keepAlive', t: 'Background keep-alive', d: 'Stay active when closed from Recents' },
+  { k: 'variations', t: 'Word variations', d: 'Match -ing, -ed, -s, -er endings' },
+  { k: 'cutFallback', t: 'Cut fallback', d: 'Use cut if direct edit fails' },
+  { k: 'notify', t: 'Notifications', d: 'Alert when a word matches' },
+  { k: 'vibrate', t: 'Vibration', d: 'Vibrate on match' },
 ];
 
-const alertRows: { k: Key; t: string; d: string }[] = [
-  { k: 'notify', t: 'Notifications', d: 'Show an alert notification when a rule triggers' },
-  { k: 'vibrate', t: 'Vibration', d: 'Haptic pulse when a restricted word is caught' },
-];
-
-const speedPresets: { label: string; ms: number; hint: string }[] = [
-  { label: 'Instant (60ms)', ms: 60, hint: 'Fastest block before Send — best for strict restriction.' },
-  { label: 'Fast (90ms)', ms: 90, hint: 'Recommended balance of speed and smooth typing.' },
-  { label: 'Relaxed (180ms)', ms: 180, hint: 'Extra typing buffer for short root words.' },
+const speeds: { label: string; ms: number }[] = [
+  { label: 'Instant (60ms)', ms: 60 },
+  { label: 'Fast (90ms)', ms: 90 },
+  { label: 'Relaxed (180ms)', ms: 180 },
 ];
 
 export default function Settings() {
@@ -60,44 +58,64 @@ export default function Settings() {
         n++;
       }
       setImp('');
-      Alert.alert('Import complete', `Added ${n} new ${n === 1 ? 'rule' : 'rules'}.`);
+      Alert.alert(`Imported ${n} ${n === 1 ? 'rule' : 'rules'}`);
     } catch {
-      Alert.alert('Invalid import text', 'Please paste a valid JSON array exported from WordGuard.');
+      Alert.alert('Invalid JSON');
     }
   };
 
-  const renderToggle = (r: { k: Key; t: string; d: string }, idx: number) => (
-    <Row key={r.k} style={{ justifyContent: 'space-between', marginTop: idx ? 14 : 0 }}>
-      <View style={{ flex: 1, paddingRight: 10 }}>
-        <T semi>{r.t}</T>
-        <T color={C.mute} size={12}>{r.d}</T>
-      </View>
-      <Switch
-        value={cfg[r.k]}
-        trackColor={{ false: C.line, true: C.accentSoft }}
-        thumbColor={cfg[r.k] ? C.accent : C.mute}
-        onValueChange={(v) => {
-          WG.setSetting(r.k, v);
-          refresh();
-        }}
-      />
-    </Row>
-  );
-
-  const activePreset = speedPresets.find((p) => p.ms === cfg.delayMs) ?? speedPresets[1];
+  const permRows: { label: string; status: string; tone: 'ok' | 'warn' | 'bad' | 'accent'; onPress: () => void }[] = [
+    {
+      label: 'Accessibility Service',
+      status: en && conn ? 'Connected' : en ? 'Disconnected' : 'Off',
+      tone: en && conn ? 'ok' : en ? 'warn' : 'bad',
+      onPress: WG.openAccessibility,
+    },
+    {
+      label: 'Notifications',
+      status: notifOk ? 'Allowed' : 'Blocked',
+      tone: notifOk ? 'ok' : 'warn',
+      onPress: WG.openAppInfo,
+    },
+    {
+      label: 'Battery',
+      status: battOk ? 'Unrestricted' : 'Optimized',
+      tone: battOk ? 'ok' : 'warn',
+      onPress: WG.openBattery,
+    },
+    {
+      label: 'App Info & Restricted Settings',
+      status: 'Open',
+      tone: 'accent',
+      onPress: WG.openAppInfo,
+    },
+  ];
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-      <SectionHeader title="Protection & Speed" />
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
       <Card>
-        {protectionRows.map(renderToggle)}
+        {toggles.map((r, idx) => (
+          <Row key={r.k} style={{ justifyContent: 'space-between', marginTop: idx ? 12 : 0 }}>
+            <View style={{ flex: 1, paddingRight: 10 }}>
+              <T semi>{r.t}</T>
+              <T color={C.mute} size={12}>{r.d}</T>
+            </View>
+            <Switch
+              value={cfg[r.k]}
+              trackColor={{ false: C.line, true: C.accentSoft }}
+              thumbColor={cfg[r.k] ? C.accent : C.mute}
+              onValueChange={(v) => {
+                WG.setSetting(r.k, v);
+                refresh();
+              }}
+            />
+          </Row>
+        ))}
+
         <View style={{ height: 1, backgroundColor: C.line, marginVertical: 14 }} />
-        <T semi>Restriction speed</T>
-        <T size={12} color={C.mute} style={{ marginTop: 2 }}>
-          Completed words (after space, paste, or button tap) remove in 0ms. This sets the delay for words typed right at the cursor:
-        </T>
-        <Row style={{ marginTop: 10 }}>
-          {speedPresets.map((p) => (
+        <T semi style={{ marginBottom: 8 }}>Typing response speed</T>
+        <Row>
+          {speeds.map((p) => (
             <Chip
               key={p.ms}
               label={p.label}
@@ -109,49 +127,41 @@ export default function Settings() {
             />
           ))}
         </Row>
-        <T size={12} color={C.mute} style={{ marginTop: 6 }}>{activePreset.hint}</T>
       </Card>
 
-      <SectionHeader title="Alerts" />
-      <Card>{alertRows.map(renderToggle)}</Card>
-
-      <SectionHeader title="Permissions & System Health" />
-      <Card style={{ gap: 10 }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T semi>Accessibility Service</T>
-          <Badge
-            label={en && conn ? 'Connected' : en ? 'Disconnected' : 'Disabled'}
-            tone={en && conn ? 'ok' : en ? 'warn' : 'bad'}
-          />
-        </Row>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T semi>Notifications</T>
-          <Badge label={notifOk ? 'Allowed' : 'Blocked'} tone={notifOk ? 'ok' : 'warn'} />
-        </Row>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T semi>Battery Optimization</T>
-          <Badge label={battOk ? 'Unrestricted' : 'Optimized'} tone={battOk ? 'ok' : 'warn'} />
-        </Row>
-        <View style={{ gap: 8, marginTop: 4 }}>
-          <Btn size="sm" kind="secondary" icon="shield-outline" title="Allow restricted settings (App Info)" onPress={WG.openAppInfo} />
-          <Btn size="sm" kind="secondary" icon="accessibility-outline" title="Accessibility settings" onPress={WG.openAccessibility} />
-          <Btn size="sm" kind="secondary" icon="battery-charging-outline" title="Battery optimization settings" onPress={WG.openBattery} />
-        </View>
-        <View style={{ backgroundColor: C.cardAlt, borderRadius: 10, padding: 10, marginTop: 4 }}>
-          <T size={12} bold color={C.text}>About Android sideload & Play Protect prompts</T>
-          <T size={12} color={C.mute} style={{ marginTop: 3, lineHeight: 17 }}>
-            Because WordGuard uses Android&apos;s Accessibility Service to read typed text locally, Android 13+ blocks accessibility toggles on sideloaded APKs until you open App Info → ⋮ menu → &quot;Allow restricted settings&quot;, and set Battery to Unrestricted so the service keeps running after device restarts.
-          </T>
-        </View>
+      <Card style={{ gap: 2, paddingVertical: 8 }}>
+        {permRows.map((p, idx) => (
+          <Pressable
+            key={p.label}
+            onPress={p.onPress}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingVertical: 11,
+              borderTopWidth: idx ? 1 : 0,
+              borderTopColor: C.line,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <T semi>{p.label}</T>
+            <Row style={{ gap: 6 }}>
+              <Badge label={p.status} tone={p.tone} />
+              <Ionicons name="chevron-forward" size={16} color={C.mute} />
+            </Row>
+          </Pressable>
+        ))}
       </Card>
 
-      <SectionHeader title="Backup & Restore" />
       <Card>
-        <Btn kind="secondary" icon="share-outline" title="Export rules JSON" onPress={exportRules} />
+        <T semi>Backup & Restore</T>
+        <Row style={{ marginTop: 10 }}>
+          <Btn style={{ flex: 1 }} size="sm" kind="secondary" icon="share-outline" title="Export rules" onPress={exportRules} />
+        </Row>
         <TextInput
           value={imp}
           onChangeText={setImp}
-          placeholder="Paste exported rules JSON here..."
+          placeholder="Paste exported JSON..."
           placeholderTextColor={C.mute}
           multiline
           style={{
@@ -159,26 +169,19 @@ export default function Settings() {
             borderWidth: 1,
             borderColor: C.line,
             borderRadius: 10,
-            padding: 12,
+            padding: 10,
             color: C.text,
-            marginTop: 12,
-            minHeight: 74,
+            marginTop: 10,
+            minHeight: 62,
             textAlignVertical: 'top',
           }}
         />
-        <Btn style={{ marginTop: 8 }} kind="secondary" icon="download-outline" title="Import rules" onPress={importRules} />
+        <Btn style={{ marginTop: 8 }} size="sm" kind="secondary" icon="download-outline" title="Import rules" onPress={importRules} />
       </Card>
 
-      <SectionHeader title="Privacy & About" />
-      <Card>
-        <T semi>100% On-Device Privacy</T>
-        <T color={C.mute} size={13} style={{ marginTop: 4, lineHeight: 19 }}>
-          Everything runs locally on your device. Typed text is never sent anywhere or saved. Only the matched rule word, app package, action, and timestamp are recorded.
-        </T>
-        <T color={C.mute} size={12} style={{ marginTop: 10 }}>
-          WordGuard v{version}
-        </T>
-      </Card>
+      <T color={C.mute} size={12} style={{ textAlign: 'center', marginTop: 4 }}>
+        WordGuard v{version} · Runs 100% on-device
+      </T>
     </ScrollView>
   );
 }

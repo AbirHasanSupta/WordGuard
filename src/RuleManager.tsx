@@ -1,20 +1,14 @@
 import { useState } from 'react';
-import { Alert, Switch, View } from 'react-native';
+import { Alert, Pressable, Switch, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../modules/wordguard';
 import { useWG } from './useWG';
 import { appName } from './apps';
 import AppPicker from './AppPicker';
-import { Badge, Btn, C, Card, Chip, EmptyState, Input, Row, SectionHeader, T } from './ui';
+import { Badge, Btn, C, Card, Chip, EmptyState, Input, Row, T, Tag } from './ui';
 
 const blank = { word: '', variants: '', mode: 'both' as WG.Mode, misspell: true, apps: [] as string[] };
-
 const key = (r: { word: string; apps: string[] }) => r.word.toLowerCase() + '|' + [...r.apps].sort().join(',');
-
-const modeHint: Record<WG.Mode, string> = {
-  alert: 'Shows a notification & vibration without deleting text.',
-  restrict: 'Automatically removes the word before it can be sent.',
-  both: 'Removes the word immediately and alerts you.',
-};
 
 const modeTone: Record<WG.Mode, 'warn' | 'bad' | 'accent'> = {
   alert: 'warn',
@@ -40,7 +34,7 @@ export default function RuleManager({ scope }: { scope?: string }) {
     const cur = rules.find((r) => r.id === id);
     const apps = scope ? (cur ? cur.apps : [scope]) : f.apps;
     if (rules.some((r) => r.id !== id && key(r) === key({ word, apps }))) {
-      Alert.alert('Rule already exists', `"${word}" is already configured for this scope.`);
+      Alert.alert('Rule already exists');
       return;
     }
     WG.saveRule({
@@ -80,117 +74,113 @@ export default function RuleManager({ scope }: { scope?: string }) {
   const globals = scope ? rules.filter((r) => match(r) && r.apps.length === 0) : [];
 
   const card = (r: WG.Rule, readonly?: boolean) => (
-    <Card key={r.id} style={{ opacity: r.enabled ? 1 : 0.55 }}>
-      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <View style={{ flex: 1, gap: 6 }}>
-          <Row style={{ flexWrap: 'wrap' }}>
-            <T size={16} bold>{r.word}</T>
-            <Badge label={r.mode.toUpperCase()} tone={modeTone[r.mode]} />
-          </Row>
-          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
-            {r.misspell ? <Badge label="Misspellings" tone="mute" /> : null}
-            {r.variants.length ? <Badge label={`+${r.variants.length} variants`} tone="mute" /> : null}
-            <Badge label={r.apps.length ? r.apps.map(appName).join(', ') : 'All apps'} tone="mute" />
-          </Row>
-        </View>
-        {readonly ? null : (
-          <Switch
-            value={r.enabled}
-            trackColor={{ false: C.line, true: C.accentSoft }}
-            thumbColor={r.enabled ? C.accent : C.mute}
-            onValueChange={(v) => {
-              WG.setRuleEnabled(r.id!, v);
-              refresh();
-            }}
-          />
-        )}
-      </Row>
-      {readonly ? null : (
-        <Row style={{ marginTop: 12 }}>
-          <Btn style={{ flex: 1 }} size="sm" kind="secondary" icon="create-outline" title="Edit" onPress={() => edit(r)} />
-          <Btn style={{ flex: 1 }} size="sm" kind="danger" icon="trash-outline" title="Delete" onPress={() => del(r)} />
+    <Card key={r.id} style={{ padding: 12, marginBottom: 8, opacity: r.enabled ? 1 : 0.55 }}>
+      <Pressable onPress={readonly ? undefined : () => edit(r)}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, gap: 3, paddingRight: 8 }}>
+            <Row style={{ flexWrap: 'wrap' }}>
+              <T size={15} bold>{r.word}</T>
+              <Badge label={r.mode} tone={modeTone[r.mode]} />
+            </Row>
+            <T size={12} color={C.mute} numberOfLines={1}>
+              {[
+                r.misspell ? 'Misspellings' : 'Exact',
+                r.variants.length ? `+${r.variants.length} variants` : null,
+                r.apps.length ? r.apps.map(appName).join(', ') : 'All apps',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </T>
+          </View>
+          {readonly ? null : (
+            <Row style={{ gap: 6 }}>
+              <Switch
+                value={r.enabled}
+                trackColor={{ false: C.line, true: C.accentSoft }}
+                thumbColor={r.enabled ? C.accent : C.mute}
+                onValueChange={(v) => {
+                  WG.setRuleEnabled(r.id!, v);
+                  refresh();
+                }}
+              />
+              <Pressable onPress={() => del(r)} hitSlop={8} style={{ padding: 4 }}>
+                <Ionicons name="trash-outline" size={18} color={C.bad} />
+              </Pressable>
+            </Row>
+          )}
         </Row>
-      )}
+      </Pressable>
     </Card>
   );
 
   return (
     <View>
       <Card style={id ? { borderColor: C.accent } : undefined}>
-        <Row style={{ justifyContent: 'space-between', marginBottom: 4 }}>
-          <T size={16} bold>{id ? 'Edit rule' : scope ? `Add word for ${appName(scope)}` : 'Add word rule'}</T>
-          {id ? <Badge label="Editing" tone="accent" /> : null}
+        <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+          <T size={15} bold>{id ? 'Edit rule' : scope ? `Add word for ${appName(scope)}` : 'Add rule'}</T>
+          {id ? (
+            <Pressable onPress={reset}>
+              <T size={12} color={C.accent}>Cancel edit</T>
+            </Pressable>
+          ) : null}
         </Row>
+
         <Input
           value={f.word}
           onChangeText={(word) => setF({ ...f, word })}
-          placeholder="Word or phrase to watch"
+          placeholder="Word or phrase"
           autoCapitalize="none"
           autoCorrect={false}
-          style={{ marginTop: 8 }}
         />
         <Input
           value={f.variants}
           onChangeText={(variants) => setF({ ...f, variants })}
-          placeholder="Extra variants (comma separated)"
+          placeholder="Variants (optional, comma separated)"
           autoCapitalize="none"
           autoCorrect={false}
           style={{ marginTop: 8 }}
         />
-        <Row style={{ marginTop: 12 }}>
+
+        <Row style={{ marginTop: 10 }}>
           <Chip label="Alert" active={f.mode === 'alert'} onPress={() => setF({ ...f, mode: 'alert' })} />
           <Chip label="Restrict" active={f.mode === 'restrict'} onPress={() => setF({ ...f, mode: 'restrict' })} />
           <Chip label="Both" active={f.mode === 'both'} onPress={() => setF({ ...f, mode: 'both' })} />
         </Row>
-        <T size={12} color={C.mute} style={{ marginTop: 6 }}>{modeHint[f.mode]}</T>
 
-        {scope ? null : (
-          <Row style={{ justifyContent: 'space-between', marginTop: 14 }}>
-            <View style={{ flex: 1 }}>
-              <T color={C.mute} size={12}>Applies to</T>
-              <T semi numberOfLines={1}>{f.apps.length ? f.apps.map(appName).join(', ') : 'All monitored apps'}</T>
-            </View>
-            <Btn size="sm" kind="secondary" icon="apps-outline" title="Choose" onPress={() => setPick(true)} />
-          </Row>
-        )}
-
-        <Row style={{ justifyContent: 'space-between', marginTop: 14 }}>
-          <View style={{ flex: 1 }}>
-            <T semi>Detect misspellings</T>
-            <T size={12} color={C.mute}>Catches l33t-speak, repeats & symbols</T>
-          </View>
-          <Switch
-            value={f.misspell}
-            trackColor={{ false: C.line, true: C.accentSoft }}
-            thumbColor={f.misspell ? C.accent : C.mute}
-            onValueChange={(misspell) => setF({ ...f, misspell })}
+        <Row style={{ flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+          <Tag
+            label={f.misspell ? 'Misspellings: On' : 'Misspellings: Off'}
+            active={f.misspell}
+            onPress={() => setF({ ...f, misspell: !f.misspell })}
           />
-        </Row>
-
-        <Row style={{ marginTop: 14 }}>
-          <Btn style={{ flex: 1 }} icon={id ? 'checkmark' : 'add'} title={id ? 'Save changes' : 'Add rule'} onPress={save} />
-          {id ? <Btn kind="secondary" title="Cancel" onPress={reset} /> : null}
+          {scope ? null : (
+            <Tag
+              label={f.apps.length ? `${f.apps.length} apps` : 'All apps'}
+              active={f.apps.length > 0}
+              onPress={() => setPick(true)}
+            />
+          )}
+          <Btn style={{ flex: 1 }} size="sm" icon={id ? 'checkmark' : 'add'} title={id ? 'Save' : 'Add'} onPress={save} />
         </Row>
       </Card>
 
-      <SectionHeader
-        title="Active word list"
-        right={<T size={12} color={C.mute}>{mine.length} {mine.length === 1 ? 'rule' : 'rules'}</T>}
-      />
+      <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
+        <T size={12} color={C.mute} bold>RULES ({mine.length}) · TAP TO EDIT</T>
+      </Row>
       <Input
         value={q}
         onChangeText={setQ}
-        placeholder="Filter rules..."
+        placeholder="Search rules..."
         icon="search"
         autoCapitalize="none"
-        style={{ marginBottom: 12 }}
+        style={{ marginBottom: 10 }}
       />
 
       {mine.length === 0 ? (
         <EmptyState
           icon="shield-outline"
-          title="No word rules yet"
-          subtitle={q.trim() ? 'No rules match your filter.' : 'Add a word above to start monitoring or restricting it.'}
+          title="No rules yet"
+          subtitle={q.trim() ? 'No rules match your search.' : 'Add a word above to start filtering.'}
         />
       ) : (
         mine.map((r) => card(r))
@@ -198,7 +188,7 @@ export default function RuleManager({ scope }: { scope?: string }) {
 
       {globals.length ? (
         <View style={{ marginTop: 8 }}>
-          <SectionHeader title="Global rules (all apps)" />
+          <T size={12} color={C.mute} bold style={{ marginBottom: 8 }}>GLOBAL RULES</T>
           {globals.map((r) => card(r, true))}
         </View>
       ) : null}

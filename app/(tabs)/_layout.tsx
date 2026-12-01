@@ -1,5 +1,6 @@
 import { ColorValue } from 'react-native';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../src/ui';
 
@@ -9,6 +10,9 @@ const icon =
     <Ionicons name={focused ? name : offName} size={size} color={color as string} />;
 
 export default function Layout() {
+  const insets = useSafeAreaInsets();
+  const bottomPad = Math.max(8, insets.bottom);
+
   return (
     <Tabs
       screenOptions={{
@@ -18,8 +22,8 @@ export default function Layout() {
         tabBarStyle: {
           backgroundColor: C.card,
           borderTopColor: C.line,
-          height: 62,
-          paddingBottom: 8,
+          height: 54 + bottomPad,
+          paddingBottom: bottomPad,
           paddingTop: 6,
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
@@ -30,7 +34,7 @@ export default function Layout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Dashboard', tabBarIcon: icon('shield-checkmark', 'shield-checkmark-outline') }}
+        options={{ title: 'Home', tabBarIcon: icon('shield-checkmark', 'shield-checkmark-outline') }}
       />
       <Tabs.Screen
         name="apps"

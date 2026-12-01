@@ -1,93 +1,19 @@
-import { PermissionsAndroid, Platform, Pressable, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert, PermissionsAndroid, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../../modules/wordguard';
 import { useWG } from '../../src/useWG';
-import { appName, Badge, Btn, C, Card, ProgressBar, Row, SectionHeader, T } from '../../src/ui';
-
-const Top = ({ title, items, fmt }: { title: string; items: WG.Count[]; fmt: (k: string) => string }) => {
-  const topMax = Math.max(1, ...items.map((x) => x.n));
-  return (
-    <Card>
-      <T size={15} bold style={{ marginBottom: 4 }}>{title}</T>
-      {items.length === 0 ? (
-        <T color={C.mute} size={13} style={{ marginTop: 6 }}>No detections recorded yet.</T>
-      ) : (
-        items.map((i) => (
-          <View key={i.k} style={{ marginTop: 10 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <T semi numberOfLines={1} style={{ flex: 1 }}>{fmt(i.k)}</T>
-              <T color={C.mute} size={13}>{i.n}</T>
-            </Row>
-            <ProgressBar value={i.n} max={topMax} />
-          </View>
-        ))
-      )}
-    </Card>
-  );
-};
-
-const CheckStep = ({
-  num,
-  title,
-  desc,
-  done,
-  actionLabel,
-  onPress,
-}: {
-  num: number;
-  title: string;
-  desc: string;
-  done: boolean;
-  actionLabel: string;
-  onPress: () => void;
-}) => (
-  <Pressable
-    onPress={onPress}
-    style={({ pressed }) => ({
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      backgroundColor: C.cardAlt,
-      borderRadius: 12,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: done ? C.okSoft : C.line,
-      opacity: pressed ? 0.78 : 1,
-    })}
-  >
-    <View
-      style={{
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        backgroundColor: done ? C.okSoft : C.accentSoft,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      {done ? (
-        <Ionicons name="checkmark" size={16} color={C.ok} />
-      ) : (
-        <T size={13} bold color={C.accent}>{num}</T>
-      )}
-    </View>
-    <View style={{ flex: 1 }}>
-      <T semi color={done ? C.ok : C.text}>{title}</T>
-      <T size={12} color={C.mute}>{desc}</T>
-    </View>
-    <Badge label={done ? 'Ready' : actionLabel} tone={done ? 'ok' : 'accent'} />
-  </Pressable>
-);
+import { appName, Badge, Btn, C, Card, Input, ProgressBar, Row, T } from '../../src/ui';
 
 export default function Dashboard() {
-  const [en, refreshEn] = useWG(WG.isEnabled);
-  const [conn, refreshConn] = useWG(WG.isServiceConnected);
+  const [en] = useWG(WG.isEnabled);
+  const [conn] = useWG(WG.isServiceConnected);
   const [notifOk, refreshNotif] = useWG(WG.areNotificationsEnabled);
   const [battOk] = useWG(WG.isBatteryUnrestricted);
   const [st] = useWG(WG.getStats);
   const [cfg, refreshCfg] = useWG(WG.getSettings);
-  const [rules] = useWG(WG.getRules, 0);
+  const [rules, refreshRules] = useWG(WG.getRules, 0);
+  const [quick, setQuick] = useState('');
 
   const activeRules = rules.filter((r) => r.enabled).length;
   const paused = cfg.pausedUntil > Date.now();
@@ -104,35 +30,33 @@ export default function Dashboard() {
     ? `Paused until ${until}`
     : cfg.monitoring
     ? 'Protection active'
-    : 'Monitoring paused';
-  const subLabel = !en
-    ? 'Enable Accessibility Service to monitor typing'
-    : !conn
-    ? 'Android stopped the background service — toggle it in Accessibility'
-    : paused
-    ? 'Word detection is temporarily paused'
-    : cfg.monitoring
-    ? `Watching ${activeRules} active ${activeRules === 1 ? 'rule' : 'rules'} (${cfg.delayMs}ms response)`
-    : 'Master protection switch is turned off';
+    : 'Protection off';
 
-  const toneColor = on ? C.ok : !en || !conn ? C.bad : C.warn;
-  const toneBg = on ? C.okSoft : !en || !conn ? C.badSoft : C.warnSoft;
-  const heroIcon: keyof typeof Ionicons.glyphMap = on
-    ? 'shield-checkmark'
-    : !en || !conn
-    ? 'warning'
-    : 'pause-circle';
-
-  const cells: { label: string; value: number; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
-    { label: 'Today', value: st.today, icon: 'today-outline', color: C.accent },
-    { label: 'Last 7 days', value: st.week, icon: 'calendar-outline', color: C.ok },
-    { label: 'Total caught', value: st.total, icon: 'shield-outline', color: C.text },
-    { label: 'Failed removals', value: st.failed, icon: 'alert-circle-outline', color: st.failed > 0 ? C.bad : C.mute },
-  ];
+  const toneColor = on ? C.ok : !live ? C.bad : C.warn;
+  const toneBg = on ? C.okSoft : !live ? C.badSoft : C.warnSoft;
 
   const act = (fn: () => void) => () => {
     fn();
     refreshCfg();
+  };
+
+  const quickAdd = () => {
+    const word = quick.trim();
+    if (!word) return;
+    if (rules.some((r) => r.apps.length === 0 && r.word.toLowerCase() === word.toLowerCase())) {
+      Alert.alert('Already added', `"${word}" is already in your rules.`);
+      return;
+    }
+    WG.saveRule({
+      word,
+      mode: 'both',
+      misspell: true,
+      variants: [],
+      apps: [],
+      enabled: true,
+    });
+    setQuick('');
+    refreshRules();
   };
 
   const requestNotif = async () => {
@@ -149,162 +73,142 @@ export default function Dashboard() {
     refreshNotif();
   };
 
+  const topWordsMax = Math.max(1, ...st.words.map((x) => x.n));
+  const topApps = st.apps.slice(0, 4);
+  const topAppsMax = Math.max(1, ...topApps.map((x) => x.n));
+
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 28 }} keyboardShouldPersistTaps="handled">
       <Card style={{ borderColor: on ? C.okSoft : !live ? C.badSoft : C.warnSoft }}>
         <Row style={{ gap: 12 }}>
           <View
             style={{
-              width: 44,
-              height: 44,
-              borderRadius: 12,
+              width: 40,
+              height: 40,
+              borderRadius: 11,
               backgroundColor: toneBg,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Ionicons name={heroIcon} size={22} color={toneColor} />
+            <Ionicons
+              name={on ? 'shield-checkmark' : !live ? 'warning' : 'pause-circle'}
+              size={20}
+              color={toneColor}
+            />
           </View>
           <View style={{ flex: 1 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <T size={18} bold>{label}</T>
-              <Badge label={on ? 'LIVE' : !live ? 'OFF' : 'PAUSED'} tone={on ? 'ok' : !live ? 'bad' : 'warn'} />
+              <T size={17} bold>{label}</T>
+              <Badge label={`${activeRules} rules`} tone={on ? 'ok' : 'mute'} />
             </Row>
-            <T size={12} color={C.mute} style={{ marginTop: 2 }}>{subLabel}</T>
+            <T size={12} color={C.mute} style={{ marginTop: 2 }}>
+              {live
+                ? on
+                  ? `Filtering typing (${cfg.delayMs}ms)`
+                  : 'Tap below to resume'
+                : en
+                ? 'Toggle WordGuard off & on in Accessibility'
+                : 'Enable Accessibility Service to begin'}
+            </T>
           </View>
         </Row>
 
-        {en && !conn ? (
-          <View style={{ gap: 8, marginTop: 14 }}>
+        {!live ? (
+          <View style={{ gap: 8, marginTop: 12 }}>
             <Btn
-              icon="refresh"
-              title="Reconnect Accessibility Service"
-              onPress={() => {
-                WG.openAccessibility();
-                refreshEn();
-                refreshConn();
-              }}
+              icon="accessibility-outline"
+              title={en ? 'Reconnect Accessibility' : 'Enable Accessibility Service'}
+              onPress={WG.openAccessibility}
             />
-            {!battOk ? (
-              <Btn
-                kind="secondary"
-                icon="battery-charging-outline"
-                title="Set battery to Unrestricted (prevents restart stop)"
-                onPress={WG.openBattery}
-              />
+            {!en ? (
+              <Pressable onPress={WG.openAppInfo} style={{ alignSelf: 'center', paddingVertical: 4 }}>
+                <T size={12} color={C.accent}>Greyed out? Open App Info → ⋮ → Allow restricted settings</T>
+              </Pressable>
             ) : null}
           </View>
-        ) : !en ? null : paused || !cfg.monitoring ? (
+        ) : paused || !cfg.monitoring ? (
           <Btn
-            style={{ marginTop: 14 }}
+            style={{ marginTop: 12 }}
             icon="play"
-            title="Resume protection"
+            title="Resume"
             onPress={act(() => {
               WG.pause(0);
               WG.setSetting('monitoring', true);
             })}
           />
         ) : (
-          <Row style={{ marginTop: 14 }}>
-            <Btn style={{ flex: 1 }} size="sm" kind="secondary" icon="pause-outline" title="15m" onPress={act(() => WG.pause(15))} />
-            <Btn style={{ flex: 1 }} size="sm" kind="secondary" icon="pause-outline" title="1h" onPress={act(() => WG.pause(60))} />
-            <Btn style={{ flex: 1 }} size="sm" kind="ghost" icon="power-outline" title="Turn off" onPress={act(() => WG.setSetting('monitoring', false))} />
+          <Row style={{ marginTop: 12 }}>
+            <Btn style={{ flex: 1 }} size="sm" kind="secondary" title="Pause 15m" onPress={act(() => WG.pause(15))} />
+            <Btn style={{ flex: 1 }} size="sm" kind="secondary" title="Pause 1h" onPress={act(() => WG.pause(60))} />
+            <Btn style={{ flex: 1 }} size="sm" kind="ghost" title="Turn off" onPress={act(() => WG.setSetting('monitoring', false))} />
           </Row>
         )}
+
+        {!notifOk || !battOk ? (
+          <Row style={{ flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+            {!notifOk ? (
+              <Btn size="sm" kind="secondary" icon="notifications-outline" title="Allow notifications" onPress={requestNotif} />
+            ) : null}
+            {!battOk ? (
+              <Btn size="sm" kind="secondary" icon="battery-charging-outline" title="Unrestrict battery" onPress={WG.openBattery} />
+            ) : null}
+          </Row>
+        ) : null}
       </Card>
 
-      {!live || !notifOk || !battOk ? (
-        <View style={{ marginBottom: 12 }}>
-          <SectionHeader title="Permission & Reliability Checklist" />
-          <Card style={{ gap: 8 }}>
-            {!en ? (
-              <CheckStep
-                num={1}
-                title="Allow Restricted Settings"
-                desc="Android 13+ sideloads: App Info → ⋮ menu → Allow restricted settings"
-                done={false}
-                actionLabel="Open"
-                onPress={WG.openAppInfo}
-              />
-            ) : null}
-            <CheckStep
-              num={!en ? 2 : 1}
-              title="Accessibility Service"
-              desc={en && !conn ? 'Service disconnected — toggle off & on' : 'Reads & filters matched words on-device'}
-              done={live}
-              actionLabel={en && !conn ? 'Reconnect' : 'Enable'}
-              onPress={WG.openAccessibility}
-            />
-            <CheckStep
-              num={!en ? 3 : 2}
-              title="Notifications"
-              desc="Required for real-time word detection alerts"
-              done={notifOk}
-              actionLabel="Allow"
-              onPress={requestNotif}
-            />
-            <CheckStep
-              num={!en ? 4 : 3}
-              title="Unrestricted Battery"
-              desc="Keeps WordGuard running reliably after restarts"
-              done={battOk}
-              actionLabel="Fix"
-              onPress={WG.openBattery}
-            />
-          </Card>
-        </View>
-      ) : null}
+      <Card style={{ padding: 12 }}>
+        <Row>
+          <Input
+            value={quick}
+            onChangeText={setQuick}
+            placeholder="Quick add blocked word..."
+            autoCapitalize="none"
+            autoCorrect={false}
+            onSubmitEditing={quickAdd}
+            returnKeyType="done"
+            style={{ flex: 1 }}
+          />
+          <Btn icon="add" title="Add" onPress={quickAdd} />
+        </Row>
+      </Card>
 
-      {rules.length === 0 ? (
-        <Card style={{ borderColor: C.accentSoft }}>
-          <Row style={{ gap: 12 }}>
-            <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: C.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="add-circle-outline" size={22} color={C.accent} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <T bold>Add your first word rule</T>
-              <T size={12} color={C.mute}>Create words to alert on or auto-remove while typing.</T>
-            </View>
-          </Row>
-          <Btn style={{ marginTop: 12 }} icon="arrow-forward" title="Go to Rules" onPress={() => router.push('/rules')} />
-        </Card>
-      ) : null}
-
-      <SectionHeader title="Overview" />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
-        {cells.map((c) => (
-          <Card key={c.label} style={{ width: '48%', marginBottom: 0 }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <T size={12} color={C.mute}>{c.label}</T>
-              <Ionicons name={c.icon} size={16} color={c.color} />
-            </Row>
-            <T size={28} bold style={{ marginTop: 6 }}>{c.value}</T>
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+        {[
+          ['Today', st.today],
+          ['7 Days', st.week],
+          ['Total', st.total],
+          ['Failed', st.failed],
+        ].map(([k, v]) => (
+          <Card key={String(k)} style={{ flex: 1, marginBottom: 0, padding: 12, alignItems: 'center' }}>
+            <T size={20} bold color={k === 'Failed' && Number(v) > 0 ? C.bad : C.text}>{v}</T>
+            <T size={11} color={C.mute} style={{ marginTop: 2 }}>{k}</T>
           </Card>
         ))}
       </View>
 
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
-          <T size={15} bold>Last 7 days</T>
-          <T size={12} color={C.mute}>{st.week} detections</T>
+          <T size={14} bold>Last 7 days</T>
+          <T size={12} color={C.mute}>{st.week} total</T>
         </Row>
-        <Row style={{ alignItems: 'flex-end', justifyContent: 'space-between', height: 118, marginTop: 12 }}>
+        <Row style={{ alignItems: 'flex-end', justifyContent: 'space-between', height: 98, marginTop: 10 }}>
           {st.daily.map((d, idx) => {
             const isToday = idx === st.daily.length - 1;
             return (
-              <View key={d.ts} style={{ alignItems: 'center', flex: 1, gap: 5 }}>
-                <T size={11} color={isToday ? C.text : C.mute} semi={isToday}>{d.count}</T>
+              <View key={d.ts} style={{ alignItems: 'center', flex: 1, gap: 4 }}>
+                <T size={10} color={isToday ? C.text : C.mute}>{d.count}</T>
                 <View
                   style={{
-                    width: 16,
-                    height: 6 + (d.count / max) * 62,
-                    borderRadius: 6,
+                    width: 14,
+                    height: 4 + (d.count / max) * 52,
+                    borderRadius: 5,
                     backgroundColor: isToday ? C.accent : d.count > 0 ? C.accentSoft : C.cardAlt,
                     borderWidth: isToday ? 0 : 1,
                     borderColor: d.count > 0 ? C.accent : C.line,
                   }}
                 />
-                <T size={11} color={isToday ? C.accent : C.mute} bold={isToday}>
+                <T size={10} color={isToday ? C.accent : C.mute} bold={isToday}>
                   {'SMTWTFS'[new Date(d.ts).getDay()]}
                 </T>
               </View>
@@ -313,8 +217,35 @@ export default function Dashboard() {
         </Row>
       </Card>
 
-      <Top title="Top words" items={st.words} fmt={(k) => k} />
-      <Top title="Top apps" items={st.apps.slice(0, 5)} fmt={appName} />
+      {st.words.length > 0 ? (
+        <Card>
+          <T size={14} bold style={{ marginBottom: 4 }}>Top words</T>
+          {st.words.map((i) => (
+            <View key={i.k} style={{ marginTop: 8 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T semi>{i.k}</T>
+                <T size={12} color={C.mute}>{i.n}</T>
+              </Row>
+              <ProgressBar value={i.n} max={topWordsMax} />
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
+      {topApps.length > 0 ? (
+        <Card>
+          <T size={14} bold style={{ marginBottom: 4 }}>Top apps</T>
+          {topApps.map((i) => (
+            <View key={i.k} style={{ marginTop: 8 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <T semi numberOfLines={1} style={{ flex: 1 }}>{appName(i.k)}</T>
+                <T size={12} color={C.mute}>{i.n}</T>
+              </Row>
+              <ProgressBar value={i.n} max={topAppsMax} />
+            </View>
+          ))}
+        </Card>
+      ) : null}
     </ScrollView>
   );
 }

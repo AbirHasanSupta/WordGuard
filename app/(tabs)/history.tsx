@@ -43,23 +43,27 @@ export default function History() {
       data={list}
       keyExtractor={(x, i) => `${x.ts}-${i}`}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ padding: 16 }}
+      contentContainerStyle={{ padding: 16, paddingBottom: 28 }}
       ListHeaderComponent={
-        <View style={{ marginBottom: 12, gap: 10 }}>
-          <Input
-            value={q}
-            onChangeText={setQ}
-            placeholder="Search detected words or apps"
-            icon="search"
-            autoCapitalize="none"
-          />
+        <View style={{ marginBottom: 12, gap: 8 }}>
+          <Row>
+            <Input
+              value={q}
+              onChangeText={setQ}
+              placeholder="Search words or apps..."
+              icon="search"
+              autoCapitalize="none"
+              style={{ flex: 1 }}
+            />
+            {h.length > 0 ? <Btn size="sm" kind="secondary" icon="trash-outline" title="Clear" onPress={clear} /> : null}
+          </Row>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            <Tag label="All status" active={status === 'all'} onPress={() => setStatus('all')} />
+            <Tag label="All" active={status === 'all'} onPress={() => setStatus('all')} />
             <Tag label="Removed" active={status === 'removed'} onPress={() => setStatus('removed')} />
             <Tag label="Alerted" active={status === 'alerted'} onPress={() => setStatus('alerted')} />
             <Tag label="Failed" active={status === 'failed'} onPress={() => setStatus('failed')} />
           </ScrollView>
-          {pkgs.length > 0 ? (
+          {pkgs.length > 1 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
               <Tag label="All apps" active={!flt} onPress={() => setFlt('')} />
               {pkgs.map((p) => (
@@ -67,35 +71,26 @@ export default function History() {
               ))}
             </ScrollView>
           ) : null}
-          {h.length > 0 ? (
-            <Btn size="sm" kind="secondary" icon="trash-outline" title={`Clear all history (${h.length})`} onPress={clear} />
-          ) : null}
         </View>
       }
       ListEmptyComponent={
         <EmptyState
           icon="time-outline"
-          title={h.length === 0 ? 'No detections yet' : 'No matching records'}
-          subtitle={
-            h.length === 0
-              ? 'Matched words will appear here with the app name, action taken, and timestamp.'
-              : 'Try adjusting your search query or status filter.'
-          }
+          title={h.length === 0 ? 'No detections yet' : 'No matches'}
+          subtitle={h.length === 0 ? 'Caught words appear here.' : 'Clear filters to view all records.'}
         />
       }
       renderItem={({ item: x }) => {
         const tone = x.action === 'alert' ? 'warn' : x.ok ? 'ok' : 'bad';
         const statusLabel = x.action === 'alert' ? 'Alerted' : x.ok ? 'Removed' : 'Failed';
-        const statusIcon =
-          x.action === 'alert' ? 'notifications-outline' : x.ok ? 'checkmark-circle-outline' : 'close-circle-outline';
         return (
-          <Card style={{ marginBottom: 8, padding: 13 }}>
+          <Card style={{ marginBottom: 8, padding: 12 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <T size={15} bold>{x.word}</T>
-              <Badge label={statusLabel} tone={tone} icon={statusIcon} />
+              <Badge label={statusLabel} tone={tone} />
             </Row>
-            <T color={C.mute} size={12} style={{ marginTop: 6 }}>
-              {appName(x.pkg)} · {x.action} · {new Date(x.ts).toLocaleString()}
+            <T color={C.mute} size={12} style={{ marginTop: 4 }}>
+              {appName(x.pkg)} · {new Date(x.ts).toLocaleString()}
             </T>
           </Card>
         );
