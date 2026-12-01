@@ -46,6 +46,7 @@ class WordGuardService : AccessibilityService() {
     hd.removeCallbacksAndMessages(null)
     pending.clear()
     seen.clear()
+    GuardForegroundService.updateNotification(this)
     return super.onUnbind(intent)
   }
 
@@ -56,6 +57,7 @@ class WordGuardService : AccessibilityService() {
     hd.removeCallbacksAndMessages(null)
     pending.clear()
     seen.clear()
+    GuardForegroundService.updateNotification(this)
     super.onDestroy()
   }
 
@@ -153,12 +155,16 @@ class WordGuardService : AccessibilityService() {
 
   private fun process(node: AccessibilityNodeInfo, pkg: String, key: Int, preReadText: String?) {
     if (!Prefs.active() || !Prefs.appOn(pkg)) return
+    var activeNode = node
     val text = if (preReadText != null) {
       preReadText
     } else {
-      if (!node.refresh() || node.isPassword) return
-      if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) return
-      node.text?.toString()?.let { Normalizer.normalize(it, Normalizer.Form.NFC) } ?: return
+      if (!activeNode.refresh()) {
+        activeNode = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+      }
+      if (activeNode.isPassword) return
+      if (Build.VERSION.SDK_INT >= 26 && activeNode.isShowingHintText) return
+      activeNode.text?.toString()?.let { Normalizer.normalize(it, Normalizer.Form.NFC) } ?: return
     }
     val db = Db.get(this)
     val hits = Matcher.find(text, db.rules(), Prefs.variations, pkg)
@@ -189,7 +195,7 @@ class WordGuardService : AccessibilityService() {
         db.log(x.rule.word, pkg, m, good)
       }
     }
-    if (targets.isEmpty()) finish(true) else remove(node, text, targets, pkg, finish)
+    if (targets.isEmpty()) finish(true) else remove(activeNode, text, targets, pkg, finish)
   }
 
   private fun ranges(text: String, hits: List<Hit>): List<IntArray> {
