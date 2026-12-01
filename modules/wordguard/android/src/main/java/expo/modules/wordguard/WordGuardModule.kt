@@ -93,9 +93,6 @@ class WordGuardModule : Module() {
     Function("ensureBackgroundService") {
       Prefs.init(ctx)
       GuardForegroundService.sync(ctx)
-      if (isAccessibilityEnabledInSettings() && !WordGuardService.connected) {
-        GuardForegroundService.requestAccessibilityRebind(ctx)
-      }
     }
 
     Function("setDelayMs") { ms: Int ->

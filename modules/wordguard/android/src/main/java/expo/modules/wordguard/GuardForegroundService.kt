@@ -5,8 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.accessibilityservice.AccessibilityService
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -37,9 +35,6 @@ class GuardForegroundService : Service() {
       return START_NOT_STICKY
     }
     promoteForeground()
-    if (!WordGuardService.connected) {
-      requestAccessibilityRebind(this)
-    }
     return START_STICKY
   }
 
@@ -48,9 +43,6 @@ class GuardForegroundService : Service() {
     Prefs.init(this)
     if (Prefs.keepAlive && Prefs.monitoring) {
       promoteForeground()
-      if (!WordGuardService.connected) {
-        requestAccessibilityRebind(this)
-      }
     }
   }
 
@@ -82,14 +74,6 @@ class GuardForegroundService : Service() {
   companion object {
     const val CH = "wordguard_status"
     const val NOTIF_ID = 1001
-
-    fun requestAccessibilityRebind(c: Context) {
-      if (Build.VERSION.SDK_INT >= 24) {
-        try {
-          AccessibilityService.requestRebind(ComponentName(c.applicationContext, WordGuardService::class.java))
-        } catch (_: Exception) {}
-      }
-    }
 
     fun sync(c: Context) {
       val app = c.applicationContext
