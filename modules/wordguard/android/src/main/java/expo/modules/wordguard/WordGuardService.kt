@@ -103,7 +103,12 @@ class WordGuardService : AccessibilityService() {
 
     val raw = node.text?.toString()?.takeIf { it.isNotEmpty() } ?: e.text?.joinToString("") ?: return
     val text = Normalizer.normalize(raw, Normalizer.Form.NFC)
-    if (key == lastSetKey && text == lastSetValue && System.currentTimeMillis() - lastSetAt < 350L) return
+    if (key == lastSetKey && text == lastSetValue && System.currentTimeMillis() - lastSetAt < 350L) {
+      if (Matcher.find(text, Db.get(this).rules(), Prefs.variations, pkg).isEmpty()) {
+        seen[key]?.clear()
+      }
+      return
+    }
 
     val hits = Matcher.find(text, Db.get(this).rules(), Prefs.variations, pkg)
     if (hits.isEmpty()) {
@@ -238,7 +243,12 @@ class WordGuardService : AccessibilityService() {
       select(node, pos, pos)
       hd.postDelayed({
         val t = read(node)
-        if (t == null || del(t, pkg).isEmpty()) done(true) else done(cut(node, pkg))
+        if (t == null || del(t, pkg).isEmpty()) {
+          seen[node.hashCode()]?.clear()
+          done(true)
+        } else {
+          done(cut(node, pkg))
+        }
       }, VERIFY)
     } else {
       done(cut(node, pkg))

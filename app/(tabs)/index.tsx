@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, PermissionsAndroid, Platform, Pressable, ScrollView, View } from 'react-native';
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../../modules/wordguard';
 import { useWG } from '../../src/useWG';
@@ -14,6 +15,7 @@ export default function Dashboard() {
   const [cfg, refreshCfg] = useWG(WG.getSettings);
   const [rules, refreshRules] = useWG(WG.getRules, 0);
   const [quick, setQuick] = useState('');
+  const [justAdded, setJustAdded] = useState('');
 
   const activeRules = rules.filter((r) => r.enabled).length;
   const paused = cfg.pausedUntil > Date.now();
@@ -56,6 +58,8 @@ export default function Dashboard() {
       enabled: true,
     });
     setQuick('');
+    setJustAdded(word);
+    setTimeout(() => setJustAdded((cur) => (cur === word ? '' : cur)), 2000);
     refreshRules();
   };
 
@@ -100,7 +104,9 @@ export default function Dashboard() {
           <View style={{ flex: 1 }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <T size={17} bold>{label}</T>
-              <Badge label={`${activeRules} rules`} tone={on ? 'ok' : 'mute'} />
+              <Pressable onPress={() => router.push('/rules')}>
+                <Badge label={`${activeRules} rules`} tone={on ? 'ok' : 'mute'} />
+              </Pressable>
             </Row>
             <T size={12} color={C.mute} style={{ marginTop: 2 }}>
               {live
@@ -169,8 +175,11 @@ export default function Dashboard() {
             returnKeyType="done"
             style={{ flex: 1 }}
           />
-          <Btn icon="add" title="Add" onPress={quickAdd} />
+          <Btn icon="add" title="Add" onPress={quickAdd} style={{ opacity: quick.trim() ? 1 : 0.45 }} />
         </Row>
+        {justAdded ? (
+          <T size={12} color={C.ok} style={{ marginTop: 6 }}>✓ Added &quot;{justAdded}&quot; (restrict &amp; alert)</T>
+        ) : null}
       </Card>
 
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
@@ -180,10 +189,12 @@ export default function Dashboard() {
           ['Total', st.total],
           ['Failed', st.failed],
         ].map(([k, v]) => (
-          <Card key={String(k)} style={{ flex: 1, marginBottom: 0, padding: 12, alignItems: 'center' }}>
-            <T size={20} bold color={k === 'Failed' && Number(v) > 0 ? C.bad : C.text}>{v}</T>
-            <T size={11} color={C.mute} style={{ marginTop: 2 }}>{k}</T>
-          </Card>
+          <Pressable key={String(k)} onPress={() => router.push('/history')} style={{ flex: 1 }}>
+            <Card style={{ marginBottom: 0, padding: 12, alignItems: 'center' }}>
+              <T size={20} bold color={k === 'Failed' && Number(v) > 0 ? C.bad : C.text}>{v}</T>
+              <T size={11} color={C.mute} style={{ marginTop: 2 }}>{k}</T>
+            </Card>
+          </Pressable>
         ))}
       </View>
 

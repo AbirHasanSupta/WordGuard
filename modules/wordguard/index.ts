@@ -27,6 +27,7 @@ export type AppConfig = { off: string[]; on: string[]; alertOnly: string[]; defa
 export type InstalledApp = { pkg: string; name: string; system: boolean };
 export type Count = { k: string; n: number };
 export type TestMatch = { word: string; mode: Mode };
+export type TestPreview = { matches: TestMatch[]; cleaned: string };
 export type Stats = {
   today: number;
   week: number;
@@ -55,6 +56,7 @@ export const setAlertOnly = (pkg: string, v: boolean): void => M.setAlertOnly(pk
 export const pause = (minutes: number): void => M.pause(minutes);
 export const testText = (t: string): string[] => JSON.parse(M.testText(t));
 export const testTextDetailed = (t: string): TestMatch[] => JSON.parse(M.testTextDetailed(t));
+export const testPreview = (t: string): TestPreview => JSON.parse(M.testPreview(t));
 export const getSettings = (): Settings => JSON.parse(M.getSettings());
 export const setSetting = (k: Exclude<keyof Settings, 'pausedUntil' | 'delayMs'>, v: boolean): void => M.setSetting(k, v);
 export const setDelayMs = (ms: number): void => M.setDelayMs(ms);

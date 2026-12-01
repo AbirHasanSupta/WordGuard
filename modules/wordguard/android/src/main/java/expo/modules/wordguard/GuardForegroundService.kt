@@ -50,11 +50,27 @@ class GuardForegroundService : Service() {
 
   @Suppress("DEPRECATION")
   private fun promoteForeground() {
+    val activeRules = try {
+      Db.get(this).rules().count { it.enabled }
+    } catch (_: Exception) {
+      0
+    }
+    val isPaused = Prefs.pausedUntil > System.currentTimeMillis()
+    val title = when {
+      !WordGuardService.connected -> "WordGuard needs Accessibility"
+      isPaused -> "WordGuard is paused"
+      else -> "WordGuard is active"
+    }
+    val body = when {
+      !WordGuardService.connected -> "Tap to enable Accessibility Service"
+      isPaused -> "Tap to resume word protection"
+      else -> "Protecting $activeRules ${if (activeRules == 1) "rule" else "rules"} on-device"
+    }
     val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this)
     b.setSmallIcon(R.drawable.ic_notification)
       .setColor(0xFF3B82F6.toInt())
-      .setContentTitle("WordGuard is active")
-      .setContentText("Running in background to protect your typing on-device")
+      .setContentTitle(title)
+      .setContentText(body)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
     packageManager.getLaunchIntentForPackage(packageName)?.let {

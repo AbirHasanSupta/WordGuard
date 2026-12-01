@@ -1,3 +1,4 @@
+import { ComponentRef, useRef } from 'react';
 import { ScrollView, Switch, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +9,7 @@ import RuleManager from '../../src/RuleManager';
 import { Badge, C, Card, Row, T } from '../../src/ui';
 
 export default function Detail() {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const params = useLocalSearchParams<{ pkg: string | string[] }>();
   const pkg = Array.isArray(params.pkg) ? (params.pkg[0] ?? '') : (params.pkg ?? '');
   const insets = useSafeAreaInsets();
@@ -17,6 +19,7 @@ export default function Detail() {
 
   return (
     <ScrollView
+      ref={scrollRef}
       contentContainerStyle={{ padding: 16, paddingBottom: Math.max(24, insets.bottom + 12) }}
       keyboardShouldPersistTaps="handled"
     >
@@ -57,7 +60,7 @@ export default function Detail() {
           />
         </Row>
       </Card>
-      <RuleManager scope={pkg} />
+      <RuleManager scope={pkg} onEditStart={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} />
     </ScrollView>
   );
 }

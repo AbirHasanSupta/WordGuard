@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, Pressable, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,6 +22,10 @@ export default function Apps() {
     bump((x) => x + 1);
     setBusy(false);
   };
+
+  useEffect(() => {
+    if (installedApps().length === 0) reload();
+  }, []);
 
   const all = (v: boolean) => {
     WG.setAllApps(v);

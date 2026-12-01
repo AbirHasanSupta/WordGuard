@@ -8,7 +8,7 @@ object Matcher {
   private const val B = "[\\p{L}\\p{M}\\p{N}]"
   private val latin = Regex("^[A-Za-z]+$")
   private val tokenRe = Regex("[\\p{L}\\p{M}\\p{N}@\$!*#%?]+")
-  private val spacedRunRe = Regex("(?<!$B)[\\p{L}\\p{N}@\$!*#%?](?: +[\\p{L}\\p{N}@\$!*#%?]){3,}(?!$B)")
+  private val spacedRunRe = Regex("(?<!$B)[\\p{L}\\p{N}@\$!*#%?](?:[ ._*\\-]+[\\p{L}\\p{N}@\$!*#%?]){3,}(?!$B)")
   private val diacritics = Regex("\\p{M}+")
   private val suffixes = listOf("ers", "ing", "ed", "er", "es", "in", "s", "y")
   private val leet = mapOf(
@@ -210,7 +210,7 @@ object Matcher {
         }
       }
       spacedRunRe.findAll(text).forEach { m ->
-        val collapsed = m.value.replace(" ", "")
+        val collapsed = m.value.replace(Regex("[ ._*\\-]+"), "")
         val s = m.range.first
         val e = m.range.last + 1
         for ((r, words) in activeFuzzy) {

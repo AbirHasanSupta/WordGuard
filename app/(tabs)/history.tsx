@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, FlatList, ScrollView, View } from 'react-native';
+import { Alert, FlatList, ScrollView, Share, View } from 'react-native';
 import * as WG from '../../modules/wordguard';
 import { useWG } from '../../src/useWG';
 import { appName, Badge, Btn, C, Card, EmptyState, Input, Row, T, Tag } from '../../src/ui';
@@ -55,7 +55,24 @@ export default function History() {
               autoCapitalize="none"
               style={{ flex: 1 }}
             />
-            {h.length > 0 ? <Btn size="sm" kind="secondary" icon="trash-outline" title="Clear" onPress={clear} /> : null}
+            {h.length > 0 ? (
+              <>
+                <Btn
+                  size="sm"
+                  kind="secondary"
+                  icon="share-outline"
+                  title="Export"
+                  onPress={() =>
+                    Share.share({
+                      message: JSON.stringify(
+                        list.map((x) => ({ ...x, app: appName(x.pkg), time: new Date(x.ts).toISOString() }))
+                      ),
+                    })
+                  }
+                />
+                <Btn size="sm" kind="secondary" icon="trash-outline" title="Clear" onPress={clear} />
+              </>
+            ) : null}
           </Row>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Tag label="All" active={status === 'all'} onPress={() => setStatus('all')} />

@@ -143,6 +143,7 @@ class WordGuardModule : Module() {
     Function("pause") { minutes: Int ->
       Prefs.init(ctx)
       Prefs.pausedUntil = if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60000L
+      GuardForegroundService.sync(ctx)
     }
 
     Function("testText") { t: String ->
@@ -162,17 +163,51 @@ class WordGuardModule : Module() {
       arr.toString()
     }
 
+    Function("testPreview") { t: String ->
+      val norm = Normalizer.normalize(t, Normalizer.Form.NFC)
+      val hits = Matcher.find(norm, db().rules(), Prefs.variations, "")
+      val seen = HashSet<Long>()
+      val arr = JSONArray()
+      hits.forEach { h ->
+        if (seen.add(h.rule.id)) {
+          arr.put(JSONObject().put("word", h.rule.word).put("mode", h.rule.mode))
+        }
+      }
+      val ranges = ArrayList<IntArray>()
+      for (x in hits.filter { it.rule.mode != "alert" }.sortedBy { it.start }) {
+        val l = ranges.lastOrNull()
+        if (l != null && x.start <= l[1]) l[1] = maxOf(l[1], x.end) else ranges.add(intArrayOf(x.start, x.end))
+      }
+      for (r in ranges) {
+        if (r[1] < norm.length && norm[r[1]] == ' ' && (r[0] == 0 || norm[r[0] - 1] == ' ')) r[1]++
+      }
+      val sb = StringBuilder(norm)
+      for (r in ranges.asReversed()) sb.delete(r[0], r[1])
+      JSONObject().put("matches", arr).put("cleaned", sb.toString()).toString()
+    }
+
     Function("getRules") { db().rulesJson() }
-    Function("saveRule") { json: String -> db().saveRule(json) }
-    Function("deleteRule") { id: Int -> db().deleteRule(id.toLong()) }
+    Function("saveRule") { json: String ->
+      db().saveRule(json)
+      GuardForegroundService.sync(ctx)
+    }
+    Function("deleteRule") { id: Int ->
+      db().deleteRule(id.toLong())
+      GuardForegroundService.sync(ctx)
+    }
     Function("deleteRules") { json: String ->
       val a = JSONArray(json)
       db().deleteRules((0 until a.length()).map { a.getLong(it) })
+      GuardForegroundService.sync(ctx)
     }
-    Function("setRuleEnabled") { id: Int, v: Boolean -> db().setEnabled(id.toLong(), v) }
+    Function("setRuleEnabled") { id: Int, v: Boolean ->
+      db().setEnabled(id.toLong(), v)
+      GuardForegroundService.sync(ctx)
+    }
     Function("setRulesEnabled") { json: String, v: Boolean ->
       val a = JSONArray(json)
       db().setRulesEnabled((0 until a.length()).map { a.getLong(it) }, v)
+      GuardForegroundService.sync(ctx)
     }
     Function("getHistory") { limit: Int -> db().historyJson(limit) }
     Function("clearHistory") { db().clearHistory() }

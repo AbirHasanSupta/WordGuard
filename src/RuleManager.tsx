@@ -16,7 +16,7 @@ const modeTone: Record<WG.Mode, 'warn' | 'bad' | 'accent'> = {
   both: 'accent',
 };
 
-export default function RuleManager({ scope }: { scope?: string }) {
+export default function RuleManager({ scope, onEditStart }: { scope?: string; onEditStart?: () => void }) {
   const [rules, refresh] = useWG(WG.getRules, 0);
   const [f, setF] = useState(blank);
   const [id, setId] = useState<number | undefined>();
@@ -64,6 +64,7 @@ export default function RuleManager({ scope }: { scope?: string }) {
   const edit = (r: WG.Rule) => {
     setId(r.id);
     setF({ word: r.word, variants: r.variants.join(', '), mode: r.mode, misspell: r.misspell, apps: r.apps });
+    onEditStart?.();
   };
 
   const del = (r: WG.Rule) =>
@@ -232,7 +233,13 @@ export default function RuleManager({ scope }: { scope?: string }) {
               onPress={() => setPick(true)}
             />
           )}
-          <Btn style={{ flex: 1 }} size="sm" icon={id ? 'checkmark' : 'add'} title={id ? 'Save' : 'Add'} onPress={save} />
+          <Btn
+            style={{ flex: 1, opacity: f.word.trim() ? 1 : 0.45 }}
+            size="sm"
+            icon={id ? 'checkmark' : 'add'}
+            title={id ? 'Save' : 'Add'}
+            onPress={save}
+          />
         </Row>
       </Card>
 
