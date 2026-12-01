@@ -170,8 +170,8 @@ object Matcher {
     for (tw in leetCands) {
       val ts = squeeze(tw)
       if (ts == lws) return true
-      if (isSingleTransposition(tw, lw)) return true
       if (!allowEditDistance) continue
+      if (isSingleTransposition(tw, lw)) return true
       when {
         lw.length == 3 -> {
           if (tw.length >= 4 && isOneDeletedChar(lw, tw) && tw.firstOrNull() == lw.first()) return true
@@ -196,8 +196,8 @@ object Matcher {
     for (tp in phonCands) {
       val tps = squeeze(tp)
       if (tps == pws) return true
-      if (isSingleTransposition(tp, pw)) return true
       if (!allowEditDistance) continue
+      if (isSingleTransposition(tp, pw)) return true
       if (lw.length >= 6 && (osa(tp, pw, 1) <= 1 || osa(tps, pws, 1) <= 1)) return true
       if (lw.length >= 8 && (osa(tp, pw, 2) <= 2 || osa(tps, pws, 2) <= 2)) return true
     }

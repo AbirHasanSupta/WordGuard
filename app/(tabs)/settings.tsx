@@ -30,7 +30,7 @@ const retentions: { label: string; days: number }[] = [
 ];
 
 export default function Settings() {
-  const { openPinSetup } = useLock();
+  const { openPinSetup, lockNow } = useLock();
   const [cfg, refresh] = useWG(WG.getSettings, 0);
   const [en] = useWG(WG.isEnabled);
   const [conn] = useWG(WG.isServiceConnected);
@@ -275,13 +275,23 @@ export default function Settings() {
                   }}
                 />
               </Row>
-              <Btn
-                size="sm"
-                kind="secondary"
-                icon="key-outline"
-                title={cfg.hasPin ? 'Change PIN' : 'Set PIN'}
-                onPress={() => openPinSetup(() => refresh())}
-              />
+              <Row>
+                <Btn
+                  style={{ flex: 1 }}
+                  size="sm"
+                  kind="secondary"
+                  icon="key-outline"
+                  title={cfg.hasPin ? 'Change PIN' : 'Set PIN'}
+                  onPress={() => openPinSetup(() => refresh())}
+                />
+                <Btn
+                  size="sm"
+                  kind="secondary"
+                  icon="lock-closed-outline"
+                  title="Lock now"
+                  onPress={lockNow}
+                />
+              </Row>
             </View>
           ) : null}
         </Card>

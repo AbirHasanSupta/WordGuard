@@ -78,17 +78,12 @@ class WordGuardService : AccessibilityService() {
         val pkg = e.packageName?.toString() ?: ""
         if (pkg.isEmpty() || pkg == packageName || !Prefs.active() || !Prefs.appOn(pkg)) return
         if (pending.isNotEmpty()) {
-          val jobs = pending.values.toList()
+          pending.values.forEach { hd.removeCallbacks(it) }
           pending.clear()
-          jobs.forEach {
-            hd.removeCallbacks(it)
-            it.run()
-          }
-        } else {
-          val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
-          if (!focused.isPassword) {
-            process(focused, pkg, focused.hashCode(), null, editDistanceAtEnd = true)
-          }
+        }
+        val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+        if (!focused.isPassword) {
+          process(focused, pkg, focused.hashCode(), null, editDistanceAtEnd = true)
         }
         return
       }

@@ -30,10 +30,11 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const [firstPin, setFirstPin] = useState('');
   const [err, setErr] = useState('');
   const pendingCb = useRef<(() => void) | undefined>(undefined);
+  const authenticating = useRef(false);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') {
+      if (state === 'background' && !authenticating.current) {
         setUnlocked(false);
         setMode(null);
         setPin('');
@@ -80,6 +81,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
       }
 
       if (cfg.lockBiometric) {
+        authenticating.current = true;
         try {
           const hasHw = await LocalAuthentication.hasHardwareAsync();
           const enrolled = hasHw && (await LocalAuthentication.isEnrolledAsync());
@@ -95,7 +97,10 @@ export function LockProvider({ children }: { children: ReactNode }) {
               return;
             }
           }
-        } catch {}
+        } catch {
+        } finally {
+          authenticating.current = false;
+        }
       }
 
       if (cfg.hasPin) {
