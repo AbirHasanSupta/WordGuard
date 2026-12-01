@@ -185,10 +185,12 @@ object Matcher {
           if (osa(tw, lw, 1) <= 1 && tw.firstOrNull() == lw.first()) return true
         }
         lw.length in 6..7 -> {
-          if (osa(tw, lw, 1) <= 1 || osa(ts, lws, 1) <= 1) return true
+          if (minOf(tw.length, lw.length) >= 5 && osa(tw, lw, 1) <= 1) return true
+          if (minOf(ts.length, lws.length) >= 5 && osa(ts, lws, 1) <= 1) return true
         }
         else -> {
-          if (osa(tw, lw, 2) <= 2 || osa(ts, lws, 2) <= 2) return true
+          if (minOf(tw.length, lw.length) >= 6 && osa(tw, lw, 2) <= 2) return true
+          if (minOf(ts.length, lws.length) >= 6 && osa(ts, lws, 2) <= 2) return true
         }
       }
     }
@@ -198,8 +200,8 @@ object Matcher {
       if (tps == pws) return true
       if (!allowEditDistance) continue
       if (isSingleTransposition(tp, pw)) return true
-      if (lw.length >= 6 && (osa(tp, pw, 1) <= 1 || osa(tps, pws, 1) <= 1)) return true
-      if (lw.length >= 8 && (osa(tp, pw, 2) <= 2 || osa(tps, pws, 2) <= 2)) return true
+      if (lw.length >= 6 && minOf(tp.length, pw.length) >= 5 && (osa(tp, pw, 1) <= 1 || (minOf(tps.length, pws.length) >= 5 && osa(tps, pws, 1) <= 1))) return true
+      if (lw.length >= 8 && minOf(tp.length, pw.length) >= 6 && (osa(tp, pw, 2) <= 2 || (minOf(tps.length, pws.length) >= 6 && osa(tps, pws, 2) <= 2))) return true
     }
 
     return false

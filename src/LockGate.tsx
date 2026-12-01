@@ -12,7 +12,8 @@ export default function LockGate({ children }: { children: ReactNode }) {
   const { unlocked, requireUnlock } = useLock();
   const prompted = useRef(false);
 
-  const locked = cfg.lockEnabled && !unlocked;
+  const lockEnabled = WG.getSettings().lockEnabled;
+  const locked = lockEnabled && !unlocked;
 
   useFocusEffect(
     useCallback(() => {
