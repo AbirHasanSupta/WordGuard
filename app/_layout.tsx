@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as WG from '../modules/wordguard';
 import { loadApps } from '../src/apps';
+import { LockProvider } from '../src/LockContext';
 import { C } from '../src/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -36,7 +37,7 @@ export default function Root() {
   if (!ready) return null;
 
   return (
-    <>
+    <LockProvider>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen
@@ -50,6 +51,6 @@ export default function Root() {
           }}
         />
       </Stack>
-    </>
+    </LockProvider>
   );
 }

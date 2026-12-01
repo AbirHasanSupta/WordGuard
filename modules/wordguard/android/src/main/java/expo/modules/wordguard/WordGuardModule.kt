@@ -90,6 +90,40 @@ class WordGuardModule : Module() {
       }
     }
 
+    Function("setStringSetting") { k: String, v: String ->
+      Prefs.init(ctx)
+      when (k) {
+        "replaceAction" -> Prefs.replaceAction = v
+        "replaceText" -> Prefs.replaceText = v
+      }
+    }
+
+    Function("setIntSetting") { k: String, v: Int ->
+      Prefs.init(ctx)
+      when (k) {
+        "delayMs" -> Prefs.delayMs = v
+        "historyRetentionDays" -> {
+          Prefs.historyRetentionDays = v
+          db().pruneHistory(Prefs.historyRetentionDays)
+        }
+      }
+    }
+
+    Function("setPin") { pin: String ->
+      Prefs.init(ctx)
+      Prefs.setPin(pin)
+    }
+
+    Function("verifyPin") { pin: String ->
+      Prefs.init(ctx)
+      Prefs.verifyPin(pin)
+    }
+
+    Function("clearPin") {
+      Prefs.init(ctx)
+      Prefs.clearPin()
+    }
+
     Function("ensureBackgroundService") {
       Prefs.init(ctx)
       GuardForegroundService.sync(ctx)
@@ -147,12 +181,12 @@ class WordGuardModule : Module() {
     }
 
     Function("testText") { t: String ->
-      val hits = Matcher.find(Normalizer.normalize(t, Normalizer.Form.NFC), db().rules(), Prefs.variations, "")
+      val hits = Matcher.find(Normalizer.normalize(t, Normalizer.Form.NFC), db().rules(), Prefs.variations, "", editDistanceAtEnd = true)
       JSONArray(hits.map { it.rule.word }.distinct()).toString()
     }
 
     Function("testTextDetailed") { t: String ->
-      val hits = Matcher.find(Normalizer.normalize(t, Normalizer.Form.NFC), db().rules(), Prefs.variations, "")
+      val hits = Matcher.find(Normalizer.normalize(t, Normalizer.Form.NFC), db().rules(), Prefs.variations, "", editDistanceAtEnd = true)
       val seen = HashSet<Long>()
       val arr = JSONArray()
       hits.forEach { h ->
@@ -165,7 +199,7 @@ class WordGuardModule : Module() {
 
     Function("testPreview") { t: String ->
       val norm = Normalizer.normalize(t, Normalizer.Form.NFC)
-      val hits = Matcher.find(norm, db().rules(), Prefs.variations, "")
+      val hits = Matcher.find(norm, db().rules(), Prefs.variations, "", editDistanceAtEnd = true)
       val seen = HashSet<Long>()
       val arr = JSONArray()
       hits.forEach { h ->
@@ -173,16 +207,22 @@ class WordGuardModule : Module() {
           arr.put(JSONObject().put("word", h.rule.word).put("mode", h.rule.mode))
         }
       }
+      val isMask = Prefs.replaceAction == "mask"
+      val repl = if (isMask) Prefs.replaceText else ""
       val ranges = ArrayList<IntArray>()
       for (x in hits.filter { it.rule.mode != "alert" }.sortedBy { it.start }) {
         val l = ranges.lastOrNull()
         if (l != null && x.start <= l[1]) l[1] = maxOf(l[1], x.end) else ranges.add(intArrayOf(x.start, x.end))
       }
-      for (r in ranges) {
-        if (r[1] < norm.length && norm[r[1]] == ' ' && (r[0] == 0 || norm[r[0] - 1] == ' ')) r[1]++
+      if (!isMask) {
+        for (r in ranges) {
+          if (r[1] < norm.length && norm[r[1]] == ' ' && (r[0] == 0 || norm[r[0] - 1] == ' ')) r[1]++
+        }
       }
       val sb = StringBuilder(norm)
-      for (r in ranges.asReversed()) sb.delete(r[0], r[1])
+      for (r in ranges.asReversed()) {
+        if (isMask) sb.replace(r[0], r[1], repl) else sb.delete(r[0], r[1])
+      }
       JSONObject().put("matches", arr).put("cleaned", sb.toString()).toString()
     }
 

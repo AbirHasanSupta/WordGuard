@@ -76,12 +76,18 @@ class WordGuardService : AccessibilityService() {
       }
       AccessibilityEvent.TYPE_VIEW_CLICKED -> {
         val pkg = e.packageName?.toString() ?: ""
-        if (pkg != packageName && pending.isNotEmpty()) {
+        if (pkg.isEmpty() || pkg == packageName || !Prefs.active() || !Prefs.appOn(pkg)) return
+        if (pending.isNotEmpty()) {
           val jobs = pending.values.toList()
           pending.clear()
           jobs.forEach {
             hd.removeCallbacks(it)
             it.run()
+          }
+        } else {
+          val focused = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+          if (!focused.isPassword) {
+            process(focused, pkg, focused.hashCode(), null, editDistanceAtEnd = true)
           }
         }
         return
@@ -106,13 +112,13 @@ class WordGuardService : AccessibilityService() {
     val raw = node.text?.toString()?.takeIf { it.isNotEmpty() } ?: e.text?.joinToString("") ?: return
     val text = Normalizer.normalize(raw, Normalizer.Form.NFC)
     if (key == lastSetKey && text == lastSetValue && System.currentTimeMillis() - lastSetAt < 350L) {
-      if (Matcher.find(text, Db.get(this).rules(), Prefs.variations, pkg).isEmpty()) {
+      if (Matcher.find(text, Db.get(this).rules(), Prefs.variations, pkg, editDistanceAtEnd = false).isEmpty()) {
         seen[key]?.clear()
       }
       return
     }
 
-    val hits = Matcher.find(text, Db.get(this).rules(), Prefs.variations, pkg)
+    val hits = Matcher.find(text, Db.get(this).rules(), Prefs.variations, pkg, editDistanceAtEnd = false)
     if (hits.isEmpty()) {
       pending.remove(key)?.let { hd.removeCallbacks(it) }
       seen[key]?.clear()
@@ -127,19 +133,14 @@ class WordGuardService : AccessibilityService() {
     )
 
     if (immediate) {
-      process(node, pkg, key, text)
+      process(node, pkg, key, text, editDistanceAtEnd = false)
       return
     }
 
-    val delay = if (restrictHits.isNotEmpty()) Prefs.delayMs.toLong() else maxOf(160L, Prefs.delayMs.toLong())
-    if (delay <= 0L) {
-      process(node, pkg, key, text)
-      return
-    }
-
+    val delay = if (restrictHits.isNotEmpty()) Prefs.delayMs.toLong() else maxOf(200L, Prefs.delayMs.toLong())
     val r = Runnable {
       pending.remove(key)
-      process(node, pkg, key, null)
+      process(node, pkg, key, null, editDistanceAtEnd = false)
     }
     pending[key] = r
     hd.postDelayed(r, delay)
@@ -151,9 +152,15 @@ class WordGuardService : AccessibilityService() {
   }
 
   private fun del(t: String, pkg: String): List<Hit> =
-    Matcher.find(t, Db.get(this).rules(), Prefs.variations, pkg).filter { it.rule.mode != "alert" }
+    Matcher.find(t, Db.get(this).rules(), Prefs.variations, pkg, editDistanceAtEnd = true).filter { it.rule.mode != "alert" }
 
-  private fun process(node: AccessibilityNodeInfo, pkg: String, key: Int, preReadText: String?) {
+  private fun process(
+    node: AccessibilityNodeInfo,
+    pkg: String,
+    key: Int,
+    preReadText: String?,
+    editDistanceAtEnd: Boolean
+  ) {
     if (!Prefs.active() || !Prefs.appOn(pkg)) return
     var activeNode = node
     val text = if (preReadText != null) {
@@ -166,8 +173,10 @@ class WordGuardService : AccessibilityService() {
       if (Build.VERSION.SDK_INT >= 26 && activeNode.isShowingHintText) return
       activeNode.text?.toString()?.let { Normalizer.normalize(it, Normalizer.Form.NFC) } ?: return
     }
+    if (key == lastSetKey && text == lastSetValue && System.currentTimeMillis() - lastSetAt < 350L) return
+
     val db = Db.get(this)
-    val hits = Matcher.find(text, db.rules(), Prefs.variations, pkg)
+    val hits = Matcher.find(text, db.rules(), Prefs.variations, pkg, editDistanceAtEnd = editDistanceAtEnd)
     if (seen.size > 64) seen.clear()
     val set = seen.getOrPut(key) { mutableSetOf() }
     if (hits.isEmpty()) {
@@ -192,20 +201,22 @@ class WordGuardService : AccessibilityService() {
         val m = if (ao) "alert" else x.rule.mode
         val good = m == "alert" || ok
         if (m != "restrict" || !good) alert(x.rule.word, !good)
-        db.log(x.rule.word, pkg, m, good)
+        if (Prefs.logHistory) db.log(x.rule.word, pkg, m, good)
       }
     }
     if (targets.isEmpty()) finish(true) else remove(activeNode, text, targets, pkg, finish)
   }
 
-  private fun ranges(text: String, hits: List<Hit>): List<IntArray> {
+  private fun ranges(text: String, hits: List<Hit>, eatSpace: Boolean): List<IntArray> {
     val out = ArrayList<IntArray>()
     for (x in hits.sortedBy { it.start }) {
       val l = out.lastOrNull()
       if (l != null && x.start <= l[1]) l[1] = maxOf(l[1], x.end) else out.add(intArrayOf(x.start, x.end))
     }
-    for (r in out) {
-      if (r[1] < text.length && text[r[1]] == ' ' && (r[0] == 0 || text[r[0] - 1] == ' ')) r[1]++
+    if (eatSpace) {
+      for (r in out) {
+        if (r[1] < text.length && text[r[1]] == ' ' && (r[0] == 0 || text[r[0] - 1] == ' ')) r[1]++
+      }
     }
     return out
   }
@@ -224,7 +235,7 @@ class WordGuardService : AccessibilityService() {
     val targets = del(t, pkg)
     if (targets.isEmpty()) return true
     var all = true
-    for (r in ranges(t, targets).asReversed()) {
+    for (r in ranges(t, targets, eatSpace = true).asReversed()) {
       select(node, r[0], r[1])
       all = node.performAction(AccessibilityNodeInfo.ACTION_CUT) && all
     }
@@ -232,13 +243,28 @@ class WordGuardService : AccessibilityService() {
   }
 
   private fun remove(node: AccessibilityNodeInfo, text: String, hits: List<Hit>, pkg: String, done: (Boolean) -> Unit) {
-    val rs = ranges(text, hits)
+    val isMask = Prefs.replaceAction == "mask"
+    val repl = if (isMask) Prefs.replaceText else ""
+    val rs = ranges(text, hits, eatSpace = !isMask)
     val sb = StringBuilder(text)
-    for (r in rs.asReversed()) sb.delete(r[0], r[1])
+    for (r in rs.asReversed()) {
+      if (isMask) sb.replace(r[0], r[1], repl) else sb.delete(r[0], r[1])
+    }
     val nextText = sb.toString()
     val sel = node.textSelectionStart
-    val pos = if (sel < 0) nextText.length
-    else (sel - rs.sumOf { (minOf(it[1], sel) - it[0]).coerceAtLeast(0) }).coerceIn(0, nextText.length)
+    val pos = if (sel < 0) {
+      nextText.length
+    } else {
+      var shift = 0
+      for (r in rs) {
+        if (sel >= r[1]) {
+          shift += repl.length - (r[1] - r[0])
+        } else if (sel > r[0]) {
+          shift += (r[0] + repl.length) - sel
+        }
+      }
+      (sel + shift).coerceIn(0, nextText.length)
+    }
     val a = Bundle().apply {
       putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, nextText)
     }
@@ -249,7 +275,7 @@ class WordGuardService : AccessibilityService() {
       select(node, pos, pos)
       hd.postDelayed({
         val t = read(node)
-        if (t == null || del(t, pkg).isEmpty()) {
+        if (t == null || del(t, pkg).isEmpty() || (isMask && t == nextText)) {
           seen[node.hashCode()]?.clear()
           done(true)
         } else {
@@ -264,11 +290,18 @@ class WordGuardService : AccessibilityService() {
   @Suppress("DEPRECATION")
   private fun alert(word: String, failed: Boolean) {
     if (Prefs.notif) {
+      val isMask = Prefs.replaceAction == "mask"
       val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else Notification.Builder(this)
       b.setSmallIcon(R.drawable.ic_notification)
         .setColor(0xFF3B82F6.toInt())
         .setContentTitle("WordGuard")
-        .setContentText(if (failed) "Could not remove: $word" else "Restricted word: $word")
+        .setContentText(
+          when {
+            failed -> "Could not remove: $word"
+            isMask -> "Masked word: $word"
+            else -> "Restricted word: $word"
+          }
+        )
         .setAutoCancel(true)
       packageManager.getLaunchIntentForPackage(packageName)?.let {
         b.setContentIntent(PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

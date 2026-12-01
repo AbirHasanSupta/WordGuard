@@ -3,6 +3,7 @@ import { requireNativeModule } from 'expo';
 const M = requireNativeModule('WordGuard');
 
 export type Mode = 'alert' | 'restrict' | 'both';
+export type ReplaceAction = 'delete' | 'mask';
 export type Rule = {
   id?: number;
   word: string;
@@ -22,6 +23,13 @@ export type Settings = {
   keepAlive: boolean;
   pausedUntil: number;
   delayMs: number;
+  replaceAction: ReplaceAction;
+  replaceText: string;
+  logHistory: boolean;
+  historyRetentionDays: number;
+  lockEnabled: boolean;
+  lockBiometric: boolean;
+  hasPin: boolean;
 };
 export type AppConfig = { off: string[]; on: string[]; alertOnly: string[]; defaultOn: boolean };
 export type InstalledApp = { pkg: string; name: string; system: boolean };
@@ -58,8 +66,23 @@ export const testText = (t: string): string[] => JSON.parse(M.testText(t));
 export const testTextDetailed = (t: string): TestMatch[] => JSON.parse(M.testTextDetailed(t));
 export const testPreview = (t: string): TestPreview => JSON.parse(M.testPreview(t));
 export const getSettings = (): Settings => JSON.parse(M.getSettings());
-export const setSetting = (k: Exclude<keyof Settings, 'pausedUntil' | 'delayMs'>, v: boolean): void => M.setSetting(k, v);
+export type BoolSetting =
+  | 'monitoring'
+  | 'vibrate'
+  | 'notify'
+  | 'cutFallback'
+  | 'variations'
+  | 'keepAlive'
+  | 'logHistory'
+  | 'lockEnabled'
+  | 'lockBiometric';
+export const setSetting = (k: BoolSetting, v: boolean): void => M.setSetting(k, v);
+export const setStringSetting = (k: 'replaceAction' | 'replaceText', v: string): void => M.setStringSetting(k, v);
+export const setIntSetting = (k: 'delayMs' | 'historyRetentionDays', v: number): void => M.setIntSetting(k, v);
 export const setDelayMs = (ms: number): void => M.setDelayMs(ms);
+export const setPin = (pin: string): void => M.setPin(pin);
+export const verifyPin = (pin: string): boolean => M.verifyPin(pin);
+export const clearPin = (): void => M.clearPin();
 export const getRules = (): Rule[] => JSON.parse(M.getRules());
 export const saveRule = (r: Rule): void => M.saveRule(JSON.stringify(r));
 export const deleteRule = (id: number): void => M.deleteRule(id);

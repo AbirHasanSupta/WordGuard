@@ -6,12 +6,14 @@
 
 ## Features
 
-- **Real-Time Typing Protection** — Uses an Android `AccessibilityService` (`WordGuardService`) with zero-delay removal for completed/pasted words and configurable cursor response speed (`60ms`, `90ms`, or `180ms`).
-- **Three Rule Modes** — Choose **Alert** (notification + vibration), **Restrict** (auto-remove typed text, with optional clipboard cut fallback), or **Both**.
-- **Smart Misspelling & Obfuscation Detection** — Catches exact matches, word suffixes (`-ing`, `-ed`, `-s`, `-er`), leet-speak (`b@d`, `h3ll`), repeated letters (`baaad`), censored symbols (`f*ck`, `f**k`), diacritics, space/symbol-separated letters (`f u c k`, `f.u.k`), and common typos.
+- **Real-Time Typing Protection** — Uses an Android `AccessibilityService` (`WordGuardService`) with zero-delay removal for completed/pasted words and configurable cursor response speed (`140ms`, `220ms`, or `350ms`).
+- **Delete or Mask / Replace** — Choose between deleting restricted words outright or replacing them with `****` (or any custom text).
+- **Three Rule Modes** — Choose **Alert** (notification + vibration), **Restrict** (auto-delete or mask typed text, with optional clipboard cut fallback), or **Both**.
+- **Smart Misspelling & Romanized Phonetics** — Catches exact matches, word suffixes (`-ing`, `-ed`, `-s`, `-er`), leet-speak (`b@d`, `h3ll`), repeated letters (`baaad`), censored symbols (`f*ck`, `f**k`), diacritics, space/symbol-separated letters (`f u c k`, `f.u.k`), common typos, and Romanized/Banglish/Hinglish phonetic equivalents (`bh`/`v`, `ph`/`f`, `ck`/`k`, `kh`/`k`, `oo`/`u`, `ee`/`i`, `z`/`j`, `q`/`k`).
+- **PIN & Biometric Lock** — Optional fingerprint/PIN protection (`expo-local-authentication`) before opening Rules, Settings, App Details, or pausing monitoring.
 - **Per-App Control** — Enable or disable monitoring per installed/system app, set an app to **Alert only**, and create app-specific or global word rules.
 - **Easy Rule Management** — Quick-add from Home, live sentence testing with sanitized preview, tap-to-edit rules, and multi-select batch enable/disable/delete.
-- **Stats & History** — 7-day activity chart, top matched words and apps, searchable/filterable detection log, and JSON history export.
+- **Stats, History & Retention** — 7-day activity chart, top matched words and apps, searchable/filterable detection log, JSON export, auto-delete retention (`7 days`, `30 days`, or keep all), and a toggle to disable history logging completely.
 - **Backup & Restore** — Export and import rules as JSON.
 - **Background Keep-Alive** — Runs a persistent foreground status service (`GuardForegroundService`) so protection stays active even if the app is swiped away from Recents (stopped only by Force Stop or toggling off).
 

@@ -23,17 +23,10 @@ object Matcher {
 
   private fun norm(s: String) = Normalizer.normalize(s.trim(), Normalizer.Form.NFC)
 
-  private fun fold(s: String): String {
+  private fun leetFold(s: String): String {
     val ascii = diacritics.replace(Normalizer.normalize(s.trim(), Normalizer.Form.NFD), "").lowercase()
     val sb = StringBuilder(ascii.length)
-    var i = 0
-    while (i < ascii.length) {
-      val c = ascii[i]
-      if (c == 'p' && i + 1 < ascii.length && ascii[i + 1] == 'h') {
-        sb.append('f')
-        i += 2
-        continue
-      }
+    for (c in ascii) {
       sb.append(
         when (c) {
           '@', '4' -> 'a'
@@ -47,7 +40,31 @@ object Matcher {
           else -> c
         }
       )
-      i++
+    }
+    return sb.toString()
+  }
+
+  private fun phoneticFold(s: String): String {
+    val lf = leetFold(s)
+    val sb = StringBuilder(lf.length)
+    var i = 0
+    while (i < lf.length) {
+      val c = lf[i]
+      val next = if (i + 1 < lf.length) lf[i + 1] else '\u0000'
+      when {
+        c == 'p' && next == 'h' -> { sb.append('f'); i += 2 }
+        c == 'b' && next == 'h' -> { sb.append('v'); i += 2 }
+        c == 'k' && next == 'h' -> { sb.append('k'); i += 2 }
+        c == 'g' && next == 'h' -> { sb.append('g'); i += 2 }
+        c == 'd' && next == 'h' -> { sb.append('d'); i += 2 }
+        c == 't' && next == 'h' -> { sb.append('t'); i += 2 }
+        c == 'c' && next == 'k' -> { sb.append('k'); i += 2 }
+        c == 'o' && next == 'o' -> { sb.append('u'); i += 2 }
+        c == 'e' && next == 'e' -> { sb.append('i'); i += 2 }
+        c == 'z' -> { sb.append('j'); i++ }
+        c == 'q' -> { sb.append('k'); i++ }
+        else -> { sb.append(c); i++ }
+      }
     }
     return sb.toString()
   }
@@ -80,6 +97,25 @@ object Matcher {
       a[diffs[1]] == b[diffs[0]]
   }
 
+  private fun isOneDeletedChar(shorter: String, longer: String): Boolean {
+    if (longer.length - shorter.length != 1) return false
+    var i = 0
+    var j = 0
+    var skipped = false
+    while (i < shorter.length && j < longer.length) {
+      if (shorter[i] == longer[j]) {
+        i++
+        j++
+      } else if (!skipped) {
+        skipped = true
+        j++
+      } else {
+        return false
+      }
+    }
+    return true
+  }
+
   private fun osa(a: String, b: String, limit: Int): Int {
     val n = a.length
     val m = b.length
@@ -103,46 +139,69 @@ object Matcher {
     return d[n][m]
   }
 
-  private fun matchesToken(token: String, target: String, suffix: Boolean): Boolean {
-    val ww = fold(target)
-    if (ww.length <= 2) return false
-    val ws = squeeze(ww)
-    val candidates = ArrayList<String>(4)
-    val rawFold = fold(token)
-    candidates.add(rawFold)
-    if (suffix && rawFold.length > 3) {
+  private fun stemCandidates(folded: String, suffix: Boolean): List<String> {
+    val out = ArrayList<String>(3)
+    out.add(folded)
+    if (suffix && folded.length > 3) {
       for (sx in suffixes) {
-        if (rawFold.endsWith(sx) && rawFold.length - sx.length >= 3) {
-          val stem = rawFold.substring(0, rawFold.length - sx.length)
-          candidates.add(stem)
+        if (folded.endsWith(sx) && folded.length - sx.length >= 3) {
+          val stem = folded.substring(0, folded.length - sx.length)
+          out.add(stem)
           if (stem.length >= 4 && stem.last() == stem[stem.length - 2]) {
-            candidates.add(stem.substring(0, stem.length - 1))
+            out.add(stem.substring(0, stem.length - 1))
           }
           break
         }
       }
     }
-    for (tw in candidates) {
+    return out
+  }
+
+  private fun matchesToken(token: String, target: String, suffix: Boolean, allowEditDistance: Boolean): Boolean {
+    val lw = leetFold(target)
+    if (lw.length <= 2) return false
+    val lws = squeeze(lw)
+    val pw = phoneticFold(target)
+    val pws = squeeze(pw)
+
+    val leetCands = stemCandidates(leetFold(token), suffix)
+    val phonCands = stemCandidates(phoneticFold(token), suffix)
+
+    for (tw in leetCands) {
       val ts = squeeze(tw)
-      if (ts == ws) return true
+      if (ts == lws) return true
+      if (isSingleTransposition(tw, lw)) return true
+      if (!allowEditDistance) continue
       when {
-        ww.length == 3 -> {
-          if (isSingleTransposition(tw, ww)) return true
-          if (tw.length >= 4 && osa(tw, ww, 1) <= 1 && tw.firstOrNull() == ww.first()) return true
+        lw.length == 3 -> {
+          if (tw.length >= 4 && isOneDeletedChar(lw, tw) && tw.firstOrNull() == lw.first()) return true
         }
-        ww.length == 4 -> {
-          if (isSingleTransposition(tw, ww)) return true
-          if (tw.length >= 3 && osa(tw, ww, 1) <= 1 && tw.firstOrNull() == ww.first()) return true
-          if (ts.length >= 3 && osa(ts, ws, 1) <= 1 && ts.firstOrNull() == ws.first()) return true
+        lw.length == 4 -> {
+          if (isOneDeletedChar(tw, lw) && tw.firstOrNull() == lw.first()) return true
+          if (isOneDeletedChar(lw, tw) && tw.firstOrNull() == lw.first()) return true
         }
-        ww.length in 5..7 -> {
-          if (osa(tw, ww, 1) <= 1 || osa(ts, ws, 1) <= 1) return true
+        lw.length == 5 -> {
+          if (isOneDeletedChar(tw, lw) && tw.firstOrNull() == lw.first()) return true
+          if (osa(tw, lw, 1) <= 1 && tw.firstOrNull() == lw.first()) return true
+        }
+        lw.length in 6..7 -> {
+          if (osa(tw, lw, 1) <= 1 || osa(ts, lws, 1) <= 1) return true
         }
         else -> {
-          if (osa(tw, ww, 2) <= 2 || osa(ts, ws, 2) <= 2) return true
+          if (osa(tw, lw, 2) <= 2 || osa(ts, lws, 2) <= 2) return true
         }
       }
     }
+
+    for (tp in phonCands) {
+      val tps = squeeze(tp)
+      if (tps == pws) return true
+      if (isSingleTransposition(tp, pw)) return true
+      if (!allowEditDistance) continue
+      if (lw.length >= 6 && (osa(tp, pw, 1) <= 1 || osa(tps, pws, 1) <= 1)) return true
+      if (lw.length >= 8 && (osa(tp, pw, 2) <= 2 || osa(tps, pws, 2) <= 2)) return true
+    }
+
     return false
   }
 
@@ -172,7 +231,13 @@ object Matcher {
   }
 
   @Synchronized
-  fun find(text: String, rules: List<Rule>, suffix: Boolean, pkg: String): List<Hit> {
+  fun find(
+    text: String,
+    rules: List<Rule>,
+    suffix: Boolean,
+    pkg: String,
+    editDistanceAtEnd: Boolean = true
+  ): List<Hit> {
     if (src !== rules || sfx != suffix) {
       val active = rules.filter { it.enabled && it.word.isNotBlank() }
       compiled = active.map { it to compile(it, suffix) }
@@ -202,9 +267,10 @@ object Matcher {
         while (e > s && text[e - 1] in "!#%?") e--
         if (e - s < 3) return@forEach
         val tok = text.substring(s, e)
+        val allowEditsForToken = editDistanceAtEnd || e < text.length
         for ((r, words) in activeFuzzy) {
           val already = hits.any { it.rule.id == r.id && it.start <= e && s <= it.end }
-          if (!already && words.any { w -> matchesToken(tok, w, suffix) }) {
+          if (!already && words.any { w -> matchesToken(tok, w, suffix, allowEditsForToken) }) {
             hits.add(Hit(r, s, e))
           }
         }
@@ -213,9 +279,10 @@ object Matcher {
         val collapsed = m.value.replace(Regex("[ ._*\\-]+"), "")
         val s = m.range.first
         val e = m.range.last + 1
+        val allowEditsForToken = editDistanceAtEnd || e < text.length
         for ((r, words) in activeFuzzy) {
           val already = hits.any { it.rule.id == r.id && it.start <= e && s <= it.end }
-          if (!already && words.any { w -> matchesToken(collapsed, w, suffix) }) {
+          if (!already && words.any { w -> matchesToken(collapsed, w, suffix, allowEditsForToken) }) {
             hits.add(Hit(r, s, e))
           }
         }

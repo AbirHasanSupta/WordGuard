@@ -94,7 +94,13 @@ export default function History() {
         <EmptyState
           icon="time-outline"
           title={h.length === 0 ? 'No detections yet' : 'No matches'}
-          subtitle={h.length === 0 ? 'Caught words appear here.' : 'Clear filters to view all records.'}
+          subtitle={
+            h.length === 0
+              ? WG.getSettings().logHistory
+                ? 'Caught words appear here.'
+                : 'History logging is turned off in Settings.'
+              : 'Clear filters to view all records.'
+          }
         />
       }
       renderItem={({ item: x }) => {

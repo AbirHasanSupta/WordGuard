@@ -3,10 +3,12 @@ import { Alert, PermissionsAndroid, Platform, Pressable, ScrollView, View } from
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../../modules/wordguard';
+import { useLock } from '../../src/LockContext';
 import { useWG } from '../../src/useWG';
 import { appName, Badge, Btn, C, Card, Input, ProgressBar, Row, T } from '../../src/ui';
 
 export default function Dashboard() {
+  const { requireUnlock } = useLock();
   const [en] = useWG(WG.isEnabled);
   const [conn] = useWG(WG.isServiceConnected);
   const [notifOk, refreshNotif] = useWG(WG.areNotificationsEnabled);
@@ -111,7 +113,7 @@ export default function Dashboard() {
             <T size={12} color={C.mute} style={{ marginTop: 2 }}>
               {live
                 ? on
-                  ? `Filtering typing (${cfg.delayMs}ms)`
+                  ? `${cfg.replaceAction === 'mask' ? 'Masking' : 'Filtering'} typing (${cfg.delayMs}ms)`
                   : 'Tap below to resume'
                 : en
                 ? 'Toggle WordGuard off & on in Accessibility'
@@ -145,9 +147,9 @@ export default function Dashboard() {
           />
         ) : (
           <Row style={{ marginTop: 12 }}>
-            <Btn style={{ flex: 1 }} size="sm" kind="secondary" title="Pause 15m" onPress={act(() => WG.pause(15))} />
-            <Btn style={{ flex: 1 }} size="sm" kind="secondary" title="Pause 1h" onPress={act(() => WG.pause(60))} />
-            <Btn style={{ flex: 1 }} size="sm" kind="ghost" title="Turn off" onPress={act(() => WG.setSetting('monitoring', false))} />
+            <Btn style={{ flex: 1 }} size="sm" kind="secondary" title="Pause 15m" onPress={() => requireUnlock(act(() => WG.pause(15)))} />
+            <Btn style={{ flex: 1 }} size="sm" kind="secondary" title="Pause 1h" onPress={() => requireUnlock(act(() => WG.pause(60)))} />
+            <Btn style={{ flex: 1 }} size="sm" kind="ghost" title="Turn off" onPress={() => requireUnlock(act(() => WG.setSetting('monitoring', false)))} />
           </Row>
         )}
 

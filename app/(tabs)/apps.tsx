@@ -3,11 +3,13 @@ import { FlatList, Pressable, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../../modules/wordguard';
+import { useLock } from '../../src/LockContext';
 import { useWG } from '../../src/useWG';
 import { installedApps, loadApps } from '../../src/apps';
 import { Badge, Btn, C, Card, EmptyState, Input, Row, T, Tag } from '../../src/ui';
 
 export default function Apps() {
+  const { requireUnlock } = useLock();
   const [cfg, refresh] = useWG(WG.getApps, 0);
   const [rules] = useWG(WG.getRules, 0);
   const [st] = useWG(WG.getStats);
@@ -28,8 +30,12 @@ export default function Apps() {
   }, []);
 
   const all = (v: boolean) => {
-    WG.setAllApps(v);
-    refresh();
+    const run = () => {
+      WG.setAllApps(v);
+      refresh();
+    };
+    if (!v) requireUnlock(run);
+    else run();
   };
 
   const appsList = installedApps();
@@ -113,8 +119,12 @@ export default function Apps() {
                 trackColor={{ false: C.line, true: C.accentSoft }}
                 thumbColor={on ? C.accent : C.mute}
                 onValueChange={(v) => {
-                  WG.setAppEnabled(a.pkg, v);
-                  refresh();
+                  const run = () => {
+                    WG.setAppEnabled(a.pkg, v);
+                    refresh();
+                  };
+                  if (!v) requireUnlock(run);
+                  else run();
                 }}
               />
               <Ionicons name="chevron-forward" size={16} color={C.mute} />

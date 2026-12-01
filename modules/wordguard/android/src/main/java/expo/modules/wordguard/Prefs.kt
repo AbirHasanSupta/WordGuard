@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 object Prefs {
   private var p: SharedPreferences? = null
@@ -60,8 +62,64 @@ object Prefs {
     set(v) = put("keepAlive", v)
 
   var delayMs: Int
-    get() = (p?.getInt("delayMs", 90) ?: 90).coerceIn(0, 500)
-    set(v) { p?.edit()?.putInt("delayMs", v.coerceIn(0, 500))?.apply() }
+    get() = (p?.getInt("delayMs", 220) ?: 220).coerceIn(60, 600)
+    set(v) { p?.edit()?.putInt("delayMs", v.coerceIn(60, 600))?.apply() }
+
+  var replaceAction: String
+    get() = (p?.getString("replaceAction", "delete") ?: "delete").let { if (it == "mask") "mask" else "delete" }
+    set(v) { p?.edit()?.putString("replaceAction", if (v == "mask") "mask" else "delete")?.apply() }
+
+  var replaceText: String
+    get() = p?.getString("replaceText", "****")?.takeIf { it.isNotEmpty() } ?: "****"
+    set(v) { p?.edit()?.putString("replaceText", v.take(32).ifEmpty { "****" })?.apply() }
+
+  var logHistory: Boolean
+    get() = get("logHistory", true)
+    set(v) = put("logHistory", v)
+
+  var historyRetentionDays: Int
+    get() = (p?.getInt("historyRetentionDays", 0) ?: 0).let { if (it == 7 || it == 30) it else 0 }
+    set(v) { p?.edit()?.putInt("historyRetentionDays", if (v == 7 || v == 30) v else 0)?.apply() }
+
+  var lockEnabled: Boolean
+    get() = get("lockEnabled", false)
+    set(v) = put("lockEnabled", v)
+
+  var lockBiometric: Boolean
+    get() = get("lockBiometric", true)
+    set(v) = put("lockBiometric", v)
+
+  private var pinHash: String
+    get() = p?.getString("pinHash", "") ?: ""
+    set(v) { p?.edit()?.putString("pinHash", v)?.apply() }
+
+  fun hasPin(): Boolean = pinHash.contains(":")
+
+  private fun sha256(salt: String, pin: String): String {
+    val bytes = MessageDigest.getInstance("SHA-256").digest("$salt:$pin".toByteArray(Charsets.UTF_8))
+    return bytes.joinToString("") { "%02x".format(it) }
+  }
+
+  fun setPin(pin: String) {
+    val clean = pin.trim()
+    if (clean.length < 4) return
+    val buf = ByteArray(8)
+    SecureRandom().nextBytes(buf)
+    val salt = buf.joinToString("") { "%02x".format(it) }
+    pinHash = "$salt:${sha256(salt, clean)}"
+  }
+
+  fun verifyPin(pin: String): Boolean {
+    val stored = pinHash
+    val parts = stored.split(':', limit = 2)
+    if (parts.size != 2) return false
+    return sha256(parts[0], pin.trim()) == parts[1]
+  }
+
+  fun clearPin() {
+    pinHash = ""
+    lockEnabled = false
+  }
 
   var pausedUntil: Long
     get() = p?.getLong("paused", 0L) ?: 0L
@@ -110,6 +168,13 @@ object Prefs {
     .put("keepAlive", keepAlive)
     .put("pausedUntil", pausedUntil)
     .put("delayMs", delayMs)
+    .put("replaceAction", replaceAction)
+    .put("replaceText", replaceText)
+    .put("logHistory", logHistory)
+    .put("historyRetentionDays", historyRetentionDays)
+    .put("lockEnabled", lockEnabled)
+    .put("lockBiometric", lockBiometric)
+    .put("hasPin", hasPin())
     .toString()
 
   fun set(k: String, v: Boolean) {
@@ -120,6 +185,9 @@ object Prefs {
       "cutFallback" -> cut = v
       "variations" -> variations = v
       "keepAlive" -> keepAlive = v
+      "logHistory" -> logHistory = v
+      "lockEnabled" -> lockEnabled = v
+      "lockBiometric" -> lockBiometric = v
     }
   }
 }

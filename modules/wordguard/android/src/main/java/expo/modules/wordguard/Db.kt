@@ -127,6 +127,7 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
   }
 
   fun log(word: String, pkg: String, action: String, ok: Boolean) {
+    if (!Prefs.logHistory) return
     val d = writableDatabase
     d.insert("history", null, ContentValues().apply {
       put("word", word)
@@ -135,7 +136,14 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
       put("ok", if (ok) 1 else 0)
       put("ts", System.currentTimeMillis())
     })
+    pruneHistory(Prefs.historyRetentionDays)
     d.execSQL("DELETE FROM history WHERE id <= (SELECT MAX(id) FROM history) - 2000")
+  }
+
+  fun pruneHistory(days: Int) {
+    if (days <= 0) return
+    val cutoff = System.currentTimeMillis() - days * 86400000L
+    writableDatabase.delete("history", "ts < ?", arrayOf(cutoff.toString()))
   }
 
   fun clearHistory() {
@@ -143,6 +151,7 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
   }
 
   fun historyJson(limit: Int): String {
+    pruneHistory(Prefs.historyRetentionDays)
     val a = JSONArray()
     readableDatabase.rawQuery("SELECT word,pkg,action,ok,ts FROM history ORDER BY id DESC LIMIT ${limit.coerceIn(1, 2000)}", null).use { c ->
       while (c.moveToNext()) {
@@ -167,6 +176,7 @@ class Db private constructor(c: Context) : SQLiteOpenHelper(c.applicationContext
   }
 
   fun statsJson(): String {
+    pruneHistory(Prefs.historyRetentionDays)
     val base = Calendar.getInstance().apply {
       set(Calendar.HOUR_OF_DAY, 0)
       set(Calendar.MINUTE, 0)
