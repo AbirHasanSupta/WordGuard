@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { PermissionsAndroid, Platform } from 'react-native';
+import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import * as WG from '../modules/wordguard';
 import { loadApps } from '../src/apps';
 import { C } from '../src/ui';
 
@@ -12,6 +13,16 @@ export default function Root() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    try {
+      WG.ensureBackgroundService();
+    } catch {}
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        try {
+          WG.ensureBackgroundService();
+        } catch {}
+      }
+    });
     loadApps().finally(() => {
       setReady(true);
       SplashScreen.hideAsync().catch(() => {});
@@ -19,6 +30,7 @@ export default function Root() {
     if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
       PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => {});
     }
+    return () => sub.remove();
   }, []);
 
   if (!ready) return null;

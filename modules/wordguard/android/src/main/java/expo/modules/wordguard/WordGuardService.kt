@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -20,39 +21,121 @@ class WordGuardService : AccessibilityService() {
   private val hd = Handler(Looper.getMainLooper())
   private val pending = HashMap<Int, Runnable>()
   private val seen = HashMap<Int, MutableSet<String>>()
+  private var lastPkg = ""
+  private var lastSetKey = 0
+  private var lastSetValue = ""
+  private var lastSetAt = 0L
 
   override fun onServiceConnected() {
     super.onServiceConnected()
+    connected = true
     Prefs.init(this)
+    hd.removeCallbacksAndMessages(null)
+    pending.clear()
+    seen.clear()
     if (Build.VERSION.SDK_INT >= 26) {
       val ch = NotificationChannel(CH, "WordGuard alerts", NotificationManager.IMPORTANCE_HIGH)
       ch.enableVibration(false)
-      getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+      getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)
     }
+    GuardForegroundService.sync(this)
+  }
+
+  override fun onUnbind(intent: Intent?): Boolean {
+    connected = false
+    hd.removeCallbacksAndMessages(null)
+    pending.clear()
+    seen.clear()
+    return super.onUnbind(intent)
   }
 
   override fun onInterrupt() {}
 
   override fun onDestroy() {
+    connected = false
     hd.removeCallbacksAndMessages(null)
     pending.clear()
+    seen.clear()
     super.onDestroy()
   }
 
   override fun onAccessibilityEvent(e: AccessibilityEvent?) {
-    if (e == null || e.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return
+    if (e == null) return
     Prefs.init(this)
+
+    when (e.eventType) {
+      AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+        val pkg = e.packageName?.toString() ?: ""
+        if (pkg.isNotEmpty() && pkg != lastPkg) {
+          lastPkg = pkg
+          seen.clear()
+        }
+        return
+      }
+      AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+        val pkg = e.packageName?.toString() ?: ""
+        if (pkg != packageName && pending.isNotEmpty()) {
+          val jobs = pending.values.toList()
+          pending.clear()
+          jobs.forEach {
+            hd.removeCallbacks(it)
+            it.run()
+          }
+        }
+        return
+      }
+      AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> Unit
+      else -> return
+    }
+
     val pkg = e.packageName?.toString() ?: ""
-    if (pkg == packageName || !Prefs.active() || !Prefs.appOn(pkg)) return
-    val node = e.source ?: return
+    if (pkg.isEmpty() || pkg == packageName || !Prefs.active() || !Prefs.appOn(pkg)) return
+
+    val node = e.source ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+    if (node.isPassword) return
     val key = node.hashCode()
+
+    if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) {
+      pending.remove(key)?.let { hd.removeCallbacks(it) }
+      seen[key]?.clear()
+      return
+    }
+
+    val raw = node.text?.toString() ?: e.text?.joinToString("") ?: return
+    val text = Normalizer.normalize(raw, Normalizer.Form.NFC)
+    if (key == lastSetKey && text == lastSetValue && System.currentTimeMillis() - lastSetAt < 350L) return
+
+    val hits = Matcher.find(text, Db.get(this).rules(), Prefs.variations, pkg)
+    if (hits.isEmpty()) {
+      pending.remove(key)?.let { hd.removeCallbacks(it) }
+      seen[key]?.clear()
+      return
+    }
+
     pending.remove(key)?.let { hd.removeCallbacks(it) }
+    val ao = Prefs.alertOnly(pkg)
+    val restrictHits = if (ao) emptyList() else hits.filter { it.rule.mode != "alert" }
+    val immediate = restrictHits.isNotEmpty() && (
+      e.addedCount > 1 || restrictHits.any { it.end < text.length }
+    )
+
+    if (immediate) {
+      process(node, pkg, key, text)
+      return
+    }
+
+    val delay = if (restrictHits.isNotEmpty()) Prefs.delayMs.toLong() else maxOf(160L, Prefs.delayMs.toLong())
+    if (delay <= 0L) {
+      process(node, pkg, key, text)
+      return
+    }
+
     val r = Runnable {
       pending.remove(key)
-      process(node, pkg, key)
+      process(node, pkg, key, null)
     }
     pending[key] = r
-    hd.postDelayed(r, DELAY)
+    hd.postDelayed(r, delay)
   }
 
   private fun read(node: AccessibilityNodeInfo): String? {
@@ -63,11 +146,15 @@ class WordGuardService : AccessibilityService() {
   private fun del(t: String, pkg: String): List<Hit> =
     Matcher.find(t, Db.get(this).rules(), Prefs.variations, pkg).filter { it.rule.mode != "alert" }
 
-  private fun process(node: AccessibilityNodeInfo, pkg: String, key: Int) {
+  private fun process(node: AccessibilityNodeInfo, pkg: String, key: Int, preReadText: String?) {
     if (!Prefs.active() || !Prefs.appOn(pkg)) return
-    if (!node.refresh() || node.isPassword) return
-    if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) return
-    val text = node.text?.toString()?.let { Normalizer.normalize(it, Normalizer.Form.NFC) } ?: return
+    val text = if (preReadText != null) {
+      preReadText
+    } else {
+      if (!node.refresh() || node.isPassword) return
+      if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) return
+      node.text?.toString()?.let { Normalizer.normalize(it, Normalizer.Form.NFC) } ?: return
+    }
     val db = Db.get(this)
     val hits = Matcher.find(text, db.rules(), Prefs.variations, pkg)
     if (seen.size > 64) seen.clear()
@@ -137,12 +224,16 @@ class WordGuardService : AccessibilityService() {
     val rs = ranges(text, hits)
     val sb = StringBuilder(text)
     for (r in rs.asReversed()) sb.delete(r[0], r[1])
+    val nextText = sb.toString()
     val sel = node.textSelectionStart
-    val pos = if (sel < 0) sb.length
-    else (sel - rs.sumOf { (minOf(it[1], sel) - it[0]).coerceAtLeast(0) }).coerceIn(0, sb.length)
+    val pos = if (sel < 0) nextText.length
+    else (sel - rs.sumOf { (minOf(it[1], sel) - it[0]).coerceAtLeast(0) }).coerceIn(0, nextText.length)
     val a = Bundle().apply {
-      putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, sb.toString())
+      putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, nextText)
     }
+    lastSetKey = node.hashCode()
+    lastSetValue = nextText
+    lastSetAt = System.currentTimeMillis()
     if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a)) {
       select(node, pos, pos)
       hd.postDelayed({
@@ -180,8 +271,8 @@ class WordGuardService : AccessibilityService() {
   }
 
   companion object {
+    @Volatile var connected = false
     const val CH = "wordguard_alerts"
-    const val DELAY = 300L
-    const val VERIFY = 250L
+    const val VERIFY = 75L
   }
 }

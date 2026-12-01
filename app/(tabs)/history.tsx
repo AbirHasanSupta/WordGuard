@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Alert, FlatList, ScrollView, TextInput, View } from 'react-native';
+import { Alert, FlatList, ScrollView, View } from 'react-native';
 import * as WG from '../../modules/wordguard';
 import { useWG } from '../../src/useWG';
-import { appName, Btn, C, Card, Row, T, Tag } from '../../src/ui';
+import { appName, Badge, Btn, C, Card, EmptyState, Input, Row, T, Tag } from '../../src/ui';
 
 const read = () => WG.getHistory(300);
 
@@ -15,6 +15,7 @@ export default function History() {
   const [q, setQ] = useState('');
   const pkgs = [...new Set(h.map((x) => x.pkg))];
   const needle = q.trim().toLowerCase();
+
   const list = h.filter((x) => {
     if (flt && x.pkg !== flt) return false;
     if (needle && !x.word.toLowerCase().includes(needle) && !appName(x.pkg).toLowerCase().includes(needle)) return false;
@@ -45,13 +46,12 @@ export default function History() {
       contentContainerStyle={{ padding: 16 }}
       ListHeaderComponent={
         <View style={{ marginBottom: 12, gap: 10 }}>
-          <TextInput
+          <Input
             value={q}
             onChangeText={setQ}
             placeholder="Search detected words or apps"
-            placeholderTextColor={C.mute}
+            icon="search"
             autoCapitalize="none"
-            style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: C.text }}
           />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Tag label="All status" active={status === 'all'} onPress={() => setStatus('all')} />
@@ -67,23 +67,39 @@ export default function History() {
               ))}
             </ScrollView>
           ) : null}
-          {h.length > 0 ? <Btn kind="ghost" title={`Clear all history (${h.length})`} onPress={clear} /> : null}
+          {h.length > 0 ? (
+            <Btn size="sm" kind="secondary" icon="trash-outline" title={`Clear all history (${h.length})`} onPress={clear} />
+          ) : null}
         </View>
       }
-      ListEmptyComponent={<T color={C.mute}>No detections yet.</T>}
-      renderItem={({ item: x }) => (
-        <Card style={{ marginBottom: 8 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T bold>{x.word}</T>
-            <T color={x.action === 'alert' ? C.warn : x.ok ? C.ok : C.bad}>
-              {x.action === 'alert' ? 'Alerted' : x.ok ? 'Removed' : 'Removal failed'}
+      ListEmptyComponent={
+        <EmptyState
+          icon="time-outline"
+          title={h.length === 0 ? 'No detections yet' : 'No matching records'}
+          subtitle={
+            h.length === 0
+              ? 'Matched words will appear here with the app name, action taken, and timestamp.'
+              : 'Try adjusting your search query or status filter.'
+          }
+        />
+      }
+      renderItem={({ item: x }) => {
+        const tone = x.action === 'alert' ? 'warn' : x.ok ? 'ok' : 'bad';
+        const statusLabel = x.action === 'alert' ? 'Alerted' : x.ok ? 'Removed' : 'Failed';
+        const statusIcon =
+          x.action === 'alert' ? 'notifications-outline' : x.ok ? 'checkmark-circle-outline' : 'close-circle-outline';
+        return (
+          <Card style={{ marginBottom: 8, padding: 13 }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T size={15} bold>{x.word}</T>
+              <Badge label={statusLabel} tone={tone} icon={statusIcon} />
+            </Row>
+            <T color={C.mute} size={12} style={{ marginTop: 6 }}>
+              {appName(x.pkg)} · {x.action} · {new Date(x.ts).toLocaleString()}
             </T>
-          </Row>
-          <T color={C.mute} size={12}>
-            {appName(x.pkg)}, {x.action}, {new Date(x.ts).toLocaleString()}
-          </T>
-        </Card>
-      )}
+          </Card>
+        );
+      }}
     />
   );
 }

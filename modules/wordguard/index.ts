@@ -19,11 +19,14 @@ export type Settings = {
   notify: boolean;
   cutFallback: boolean;
   variations: boolean;
+  keepAlive: boolean;
   pausedUntil: number;
+  delayMs: number;
 };
 export type AppConfig = { off: string[]; on: string[]; alertOnly: string[]; defaultOn: boolean };
 export type InstalledApp = { pkg: string; name: string; system: boolean };
 export type Count = { k: string; n: number };
+export type TestMatch = { word: string; mode: Mode };
 export type Stats = {
   today: number;
   week: number;
@@ -35,7 +38,10 @@ export type Stats = {
 };
 
 export const isEnabled = (): boolean => M.isEnabled();
+export const isServiceConnected = (): boolean => M.isServiceConnected();
 export const areNotificationsEnabled = (): boolean => M.areNotificationsEnabled();
+export const isBatteryUnrestricted = (): boolean => M.isBatteryUnrestricted();
+export const ensureBackgroundService = (): void => M.ensureBackgroundService();
 export const openAccessibility = (): void => M.openAccessibility();
 export const openAppInfo = (): void => M.openAppInfo();
 export const openBattery = (): void => M.openBattery();
@@ -48,8 +54,10 @@ export const setAppEnabled = (pkg: string, v: boolean): void => M.setAppEnabled(
 export const setAlertOnly = (pkg: string, v: boolean): void => M.setAlertOnly(pkg, v);
 export const pause = (minutes: number): void => M.pause(minutes);
 export const testText = (t: string): string[] => JSON.parse(M.testText(t));
+export const testTextDetailed = (t: string): TestMatch[] => JSON.parse(M.testTextDetailed(t));
 export const getSettings = (): Settings => JSON.parse(M.getSettings());
-export const setSetting = (k: Exclude<keyof Settings, 'pausedUntil'>, v: boolean): void => M.setSetting(k, v);
+export const setSetting = (k: Exclude<keyof Settings, 'pausedUntil' | 'delayMs'>, v: boolean): void => M.setSetting(k, v);
+export const setDelayMs = (ms: number): void => M.setDelayMs(ms);
 export const getRules = (): Rule[] => JSON.parse(M.getRules());
 export const saveRule = (r: Rule): void => M.saveRule(JSON.stringify(r));
 export const deleteRule = (id: number): void => M.deleteRule(id);

@@ -4,7 +4,7 @@ import * as WG from '../../modules/wordguard';
 import { useWG } from '../../src/useWG';
 import { appName } from '../../src/apps';
 import RuleManager from '../../src/RuleManager';
-import { C, Card, Row, T } from '../../src/ui';
+import { Badge, C, Card, Row, T } from '../../src/ui';
 
 export default function Detail() {
   const params = useLocalSearchParams<{ pkg: string | string[] }>();
@@ -18,25 +18,33 @@ export default function Detail() {
       <Stack.Screen options={{ title: appName(pkg) }} />
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
-          <View style={{ flex: 1 }}>
-            <T bold>Monitor {appName(pkg)}</T>
-            <T color={C.mute} size={12}>{pkg}</T>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Row>
+              <T size={16} bold>Monitor {appName(pkg)}</T>
+              <Badge label={on ? 'Active' : 'Off'} tone={on ? 'ok' : 'mute'} />
+            </Row>
+            <T color={C.mute} size={12} numberOfLines={1} style={{ marginTop: 2 }}>{pkg}</T>
           </View>
           <Switch
             value={on}
+            trackColor={{ false: C.line, true: C.accentSoft }}
+            thumbColor={on ? C.accent : C.mute}
             onValueChange={(v) => {
               WG.setAppEnabled(pkg, v);
               refresh();
             }}
           />
         </Row>
-        <Row style={{ justifyContent: 'space-between', marginTop: 12 }}>
-          <View style={{ flex: 1 }}>
-            <T>Alert only</T>
-            <T color={C.mute} size={12}>Never delete text in this app</T>
+        <View style={{ height: 1, backgroundColor: C.line, marginVertical: 12 }} />
+        <Row style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <T semi>Alert only</T>
+            <T color={C.mute} size={12}>Notify without deleting text in this app</T>
           </View>
           <Switch
             value={ao}
+            trackColor={{ false: C.line, true: C.warnSoft }}
+            thumbColor={ao ? C.warn : C.mute}
             onValueChange={(v) => {
               WG.setAlertOnly(pkg, v);
               refresh();

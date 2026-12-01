@@ -18,8 +18,10 @@ object Prefs {
   private val cache = HashMap<String, Set<String>>()
 
   @Synchronized
-  private fun strs(k: String): Set<String> =
-    cache.getOrPut(k) { HashSet(p?.getStringSet(k, emptySet()) ?: emptySet()) }
+  private fun strs(k: String): Set<String> {
+    val sp = p ?: return emptySet()
+    return cache.getOrPut(k) { HashSet(sp.getStringSet(k, emptySet()) ?: emptySet()) }
+  }
 
   @Synchronized
   private fun store(k: String, s: Set<String>) {
@@ -53,11 +55,20 @@ object Prefs {
     get() = get("variations", true)
     set(v) = put("variations", v)
 
+  var keepAlive: Boolean
+    get() = get("keepAlive", true)
+    set(v) = put("keepAlive", v)
+
+  var delayMs: Int
+    get() = (p?.getInt("delayMs", 90) ?: 90).coerceIn(0, 500)
+    set(v) { p?.edit()?.putInt("delayMs", v.coerceIn(0, 500))?.apply() }
+
   var pausedUntil: Long
     get() = p?.getLong("paused", 0L) ?: 0L
     set(v) { p?.edit()?.putLong("paused", v)?.apply() }
 
   fun active() = monitoring && System.currentTimeMillis() >= pausedUntil
+
   var defaultOn: Boolean
     get() = get("defon", true)
     set(v) = put("defon", v)
@@ -67,7 +78,9 @@ object Prefs {
     pkg in strs("on") -> true
     else -> defaultOn
   }
+
   fun alertOnly(pkg: String) = pkg in strs("ao")
+
   fun setAppOn(pkg: String, v: Boolean) {
     toggle("on", pkg, v)
     toggle("off", pkg, !v)
@@ -78,6 +91,7 @@ object Prefs {
     store("on", emptySet())
     store("off", emptySet())
   }
+
   fun setAlertOnly(pkg: String, v: Boolean) = toggle("ao", pkg, v)
 
   fun appsJson(): String = JSONObject()
@@ -93,7 +107,9 @@ object Prefs {
     .put("notify", notif)
     .put("cutFallback", cut)
     .put("variations", variations)
+    .put("keepAlive", keepAlive)
     .put("pausedUntil", pausedUntil)
+    .put("delayMs", delayMs)
     .toString()
 
   fun set(k: String, v: Boolean) {
@@ -103,6 +119,7 @@ object Prefs {
       "notify" -> notif = v
       "cutFallback" -> cut = v
       "variations" -> variations = v
+      "keepAlive" -> keepAlive = v
     }
   }
 }

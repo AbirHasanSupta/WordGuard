@@ -1,5 +1,6 @@
 package expo.modules.wordguard
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -7,14 +8,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.os.Build
 import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.Normalizer
-import expo.modules.kotlin.modules.Module
-import expo.modules.kotlin.modules.ModuleDefinition
 
 class WordGuardModule : Module() {
   private val ctx: Context
@@ -40,18 +43,31 @@ class WordGuardModule : Module() {
     }
   }
 
+  private fun isAccessibilityEnabledInSettings(): Boolean {
+    val s = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
+    val me = ComponentName(ctx, WordGuardService::class.java)
+    if (s.split(':').any { ComponentName.unflattenFromString(it) == me }) return true
+    val am = ctx.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager ?: return false
+    return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+      .any { it.resolveInfo?.serviceInfo?.let { si -> si.packageName == ctx.packageName && si.name == WordGuardService::class.java.name } == true }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("WordGuard")
 
-    Function("isEnabled") {
-      val s = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: ""
-      val me = ComponentName(ctx, WordGuardService::class.java)
-      s.split(':').any { ComponentName.unflattenFromString(it) == me }
-    }
+    Function("isEnabled") { isAccessibilityEnabledInSettings() }
+
+    Function("isServiceConnected") { WordGuardService.connected }
 
     Function("areNotificationsEnabled") {
       if (Build.VERSION.SDK_INT >= 24) {
         ctx.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: true
+      } else true
+    }
+
+    Function("isBatteryUnrestricted") {
+      if (Build.VERSION.SDK_INT >= 23) {
+        ctx.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(ctx.packageName) ?: true
       } else true
     }
 
@@ -69,6 +85,22 @@ class WordGuardModule : Module() {
     Function("setSetting") { k: String, v: Boolean ->
       Prefs.init(ctx)
       Prefs.set(k, v)
+      if (k == "monitoring" || k == "keepAlive") {
+        GuardForegroundService.sync(ctx)
+      }
+    }
+
+    Function("ensureBackgroundService") {
+      Prefs.init(ctx)
+      GuardForegroundService.sync(ctx)
+      if (isAccessibilityEnabledInSettings() && !WordGuardService.connected) {
+        GuardForegroundService.requestAccessibilityRebind(ctx)
+      }
+    }
+
+    Function("setDelayMs") { ms: Int ->
+      Prefs.init(ctx)
+      Prefs.delayMs = ms
     }
 
     AsyncFunction("getInstalledApps") {
@@ -119,6 +151,18 @@ class WordGuardModule : Module() {
     Function("testText") { t: String ->
       val hits = Matcher.find(Normalizer.normalize(t, Normalizer.Form.NFC), db().rules(), Prefs.variations, "")
       JSONArray(hits.map { it.rule.word }.distinct()).toString()
+    }
+
+    Function("testTextDetailed") { t: String ->
+      val hits = Matcher.find(Normalizer.normalize(t, Normalizer.Form.NFC), db().rules(), Prefs.variations, "")
+      val seen = HashSet<Long>()
+      val arr = JSONArray()
+      hits.forEach { h ->
+        if (seen.add(h.rule.id)) {
+          arr.put(JSONObject().put("word", h.rule.word).put("mode", h.rule.mode))
+        }
+      }
+      arr.toString()
     }
 
     Function("getRules") { db().rulesJson() }
