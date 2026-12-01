@@ -1,0 +1,59 @@
+import { requireNativeModule } from 'expo';
+
+const M = requireNativeModule('WordGuard');
+
+export type Mode = 'alert' | 'restrict' | 'both';
+export type Rule = {
+  id?: number;
+  word: string;
+  mode: Mode;
+  misspell: boolean;
+  variants: string[];
+  apps: string[];
+  enabled: boolean;
+};
+export type Hit = { word: string; pkg: string; action: Mode; ok: boolean; ts: number };
+export type Settings = {
+  monitoring: boolean;
+  vibrate: boolean;
+  notify: boolean;
+  cutFallback: boolean;
+  variations: boolean;
+  pausedUntil: number;
+};
+export type AppConfig = { off: string[]; on: string[]; alertOnly: string[]; defaultOn: boolean };
+export type InstalledApp = { pkg: string; name: string; system: boolean };
+export type Count = { k: string; n: number };
+export type Stats = {
+  today: number;
+  week: number;
+  total: number;
+  failed: number;
+  daily: { ts: number; count: number }[];
+  words: Count[];
+  apps: Count[];
+};
+
+export const isEnabled = (): boolean => M.isEnabled();
+export const areNotificationsEnabled = (): boolean => M.areNotificationsEnabled();
+export const openAccessibility = (): void => M.openAccessibility();
+export const openAppInfo = (): void => M.openAppInfo();
+export const openBattery = (): void => M.openBattery();
+export const getInstalledApps = async (): Promise<InstalledApp[]> => JSON.parse(await M.getInstalledApps());
+export const setAllApps = (v: boolean): void => M.setAllApps(v);
+export const isAppOn = (c: AppConfig, pkg: string): boolean =>
+  c.off.includes(pkg) ? false : c.on.includes(pkg) ? true : c.defaultOn;
+export const getApps = (): AppConfig => JSON.parse(M.getApps());
+export const setAppEnabled = (pkg: string, v: boolean): void => M.setAppEnabled(pkg, v);
+export const setAlertOnly = (pkg: string, v: boolean): void => M.setAlertOnly(pkg, v);
+export const pause = (minutes: number): void => M.pause(minutes);
+export const testText = (t: string): string[] => JSON.parse(M.testText(t));
+export const getSettings = (): Settings => JSON.parse(M.getSettings());
+export const setSetting = (k: Exclude<keyof Settings, 'pausedUntil'>, v: boolean): void => M.setSetting(k, v);
+export const getRules = (): Rule[] => JSON.parse(M.getRules());
+export const saveRule = (r: Rule): void => M.saveRule(JSON.stringify(r));
+export const deleteRule = (id: number): void => M.deleteRule(id);
+export const setRuleEnabled = (id: number, v: boolean): void => M.setRuleEnabled(id, v);
+export const getHistory = (limit = 200): Hit[] => JSON.parse(M.getHistory(limit));
+export const clearHistory = (): void => M.clearHistory();
+export const getStats = (): Stats => JSON.parse(M.getStats());

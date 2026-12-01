@@ -1,0 +1,3 @@
+<resources>
+  <string name="wg_desc">WordGuard reads text you type in the apps you choose to detect words you set. All processing stays on this device. Typed text is never stored or sent.</string>
+</resources>

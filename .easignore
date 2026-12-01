@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+.idea/
+/android
+/ios
+dist/
+web-build/
+*.log
+.DS_Store
