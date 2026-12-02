@@ -32,8 +32,13 @@ export default function AppPicker({
     [kind, needle]
   );
 
+  const handleClose = () => {
+    setQ('');
+    onClose();
+  };
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
       <View
         style={{
           flex: 1,
@@ -60,7 +65,7 @@ export default function AppPicker({
             </T>
           </View>
           <Pressable
-            onPress={onClose}
+            onPress={handleClose}
             hitSlop={10}
             style={{
               width: 34,
@@ -167,7 +172,7 @@ export default function AppPicker({
             style={{ flex: 1.5 }}
             icon="checkmark"
             title={selected.length ? `Apply (${selected.length})` : 'Apply (All Apps)'}
-            onPress={onClose}
+            onPress={handleClose}
           />
         </Row>
       </View>

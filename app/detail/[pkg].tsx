@@ -25,13 +25,14 @@ export default function Detail() {
   const hits = st.apps.find((x) => x.k === pkg)?.n ?? 0;
 
   return (
-    <LockGate>
-      <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: Math.max(28, insets.bottom + 16) }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        <Stack.Screen options={{ title: name }} />
+    <>
+      <Stack.Screen options={{ title: name }} />
+      <LockGate>
+        <ScrollView
+          contentContainerStyle={{ padding: 16, paddingBottom: Math.max(28, insets.bottom + 16) }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
 
         {/* App Identity & Summary Card */}
         <Card variant="elevated" style={{ padding: 16 }}>
@@ -100,5 +101,6 @@ export default function Detail() {
         <RuleManager scope={pkg} onRulesChange={refreshRules} />
       </ScrollView>
     </LockGate>
+    </>
   );
 }

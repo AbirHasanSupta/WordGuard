@@ -10,8 +10,8 @@ const tabIcon =
   ({ focused, color }: { focused: boolean; color: ColorValue; size: number }) => (
     <View
       style={{
-        paddingHorizontal: 14,
-        paddingVertical: 4,
+        width: 52,
+        height: 28,
         borderRadius: 999,
         backgroundColor: focused ? C.accentSoft : 'transparent',
         alignItems: 'center',
@@ -65,6 +65,7 @@ export default function Layout() {
           paddingTop: 6,
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+        tabBarIconStyle: { width: 52, height: 28 },
         tabBarActiveTintColor: C.accent,
         tabBarInactiveTintColor: C.mute,
         sceneStyle: { backgroundColor: C.bg },

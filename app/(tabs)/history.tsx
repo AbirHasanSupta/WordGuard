@@ -127,6 +127,7 @@ export default function History() {
             <SegmentedControl
               value={status}
               onChange={setStatus}
+              equalWidth={false}
               options={[
                 { label: 'All', value: 'all' },
                 { label: 'Removed', value: 'removed' },

@@ -1,5 +1,5 @@
-import { ReactNode, useCallback, useRef } from 'react';
-import { View } from 'react-native';
+import { ReactNode, useCallback, useEffect, useRef } from 'react';
+import { AppState, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as WG from '../modules/wordguard';
@@ -11,12 +11,26 @@ export default function LockGate({ children }: { children: ReactNode }) {
   const [cfg] = useWG(WG.getSettings, 0);
   const { unlocked, requireUnlock } = useLock();
   const prompted = useRef(false);
+  const focusedRef = useRef(false);
 
   const locked = cfg.lockEnabled && !unlocked;
 
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') {
+        prompted.current = false;
+      } else if (state === 'active' && focusedRef.current && locked && !prompted.current) {
+        prompted.current = true;
+        requireUnlock();
+      }
+    });
+    return () => sub.remove();
+  }, [locked, requireUnlock]);
+
   useFocusEffect(
     useCallback(() => {
-      if (locked && !prompted.current) {
+      focusedRef.current = true;
+      if (locked && !prompted.current && AppState.currentState === 'active') {
         prompted.current = true;
         requireUnlock();
       }
@@ -24,6 +38,7 @@ export default function LockGate({ children }: { children: ReactNode }) {
         prompted.current = false;
       }
       return () => {
+        focusedRef.current = false;
         prompted.current = false;
       };
     }, [locked, requireUnlock])

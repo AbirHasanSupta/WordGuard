@@ -78,10 +78,10 @@ const alertToggles: ToggleDef[] = [
   },
 ];
 
-const speeds: { label: string; value: string; ms: number }[] = [
-  { label: 'Fast (140ms)', value: '140', ms: 140 },
-  { label: 'Balanced (220ms)', value: '220', ms: 220 },
-  { label: 'Relaxed (350ms)', value: '350', ms: 350 },
+const speeds: { label: string; hint: string; value: string; ms: number }[] = [
+  { label: 'Fast', hint: '140ms', value: '140', ms: 140 },
+  { label: 'Balanced', hint: '220ms', value: '220', ms: 220 },
+  { label: 'Relaxed', hint: '350ms', value: '350', ms: 350 },
 ];
 
 const retentions: { label: string; value: string; days: number }[] = [
@@ -273,7 +273,7 @@ export default function Settings() {
               WG.setDelayMs(Number(val));
               refresh();
             }}
-            options={speeds.map((s) => ({ label: s.label, value: s.value }))}
+            options={speeds.map((s) => ({ label: s.label, hint: s.hint, value: s.value }))}
           />
         </Card>
 
@@ -306,6 +306,13 @@ export default function Settings() {
                   setMaskInput(next);
                   WG.setStringSetting('replaceText', next);
                   refresh();
+                }}
+                onBlur={() => {
+                  if (!maskInput.trim()) {
+                    setMaskInput('****');
+                    WG.setStringSetting('replaceText', '****');
+                    refresh();
+                  }
                 }}
                 placeholder="****"
                 icon="text-outline"

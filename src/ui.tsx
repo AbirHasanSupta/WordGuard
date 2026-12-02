@@ -327,7 +327,7 @@ export const Btn = ({
       : C.text;
 
   const py = size === 'xs' ? 6 : size === 'sm' ? 8 : 12;
-  const px = size === 'xs' ? 10 : size === 'sm' ? 12 : 16;
+  const px = size === 'xs' ? 10 : size === 'sm' ? 10 : 16;
   const fontSize = size === 'xs' ? 12 : size === 'sm' ? 13 : 14;
   const iconSz = size === 'xs' ? 13 : size === 'sm' ? 15 : 17;
 
@@ -348,7 +348,7 @@ export const Btn = ({
         }}
       >
         {icon ? <Ionicons name={icon} size={iconSz} color={fg} /> : null}
-        <Text style={{ color: fg, fontWeight: '600', fontSize }}>{title}</Text>
+        <Text style={{ color: fg, fontWeight: '600', fontSize, flexShrink: 1 }}>{title}</Text>
       </View>
     </ScalePressable>
   );
@@ -463,10 +463,12 @@ export const SegmentedControl = <T extends string>({
   options,
   value,
   onChange,
+  equalWidth = true,
 }: {
-  options: { label: string; value: T; icon?: keyof typeof Ionicons.glyphMap }[];
+  options: { label: string; hint?: string; value: T; icon?: keyof typeof Ionicons.glyphMap }[];
   value: T;
   onChange: (v: T) => void;
+  equalWidth?: boolean;
 }) => (
   <View
     style={{
@@ -486,32 +488,62 @@ export const SegmentedControl = <T extends string>({
           key={opt.value}
           onPress={() => onChange(opt.value)}
           style={{
-            flex: 1,
+            ...(equalWidth ? { flex: 1 } : { flexGrow: 1, flexShrink: 1 }),
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
             gap: 5,
-            paddingVertical: 8,
-            paddingHorizontal: 8,
+            paddingVertical: opt.hint ? 6 : 8,
+            paddingHorizontal: equalWidth ? 6 : 8,
             borderRadius: 10,
             backgroundColor: active ? C.cardAlt : 'transparent',
             borderWidth: 1,
             borderColor: active ? C.lineStrong : 'transparent',
+            overflow: 'hidden',
           }}
         >
           {opt.icon ? (
             <Ionicons name={opt.icon} size={14} color={active ? C.accent : C.mute} />
           ) : null}
-          <Text
-            numberOfLines={1}
-            style={{
-              color: active ? C.text : C.mute,
-              fontSize: 12.5,
-              fontWeight: active ? '600' : '500',
-            }}
-          >
-            {opt.label}
-          </Text>
+          {opt.hint ? (
+            <View style={{ alignItems: 'center', flexShrink: 1 }}>
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={{
+                  color: active ? C.text : C.mute,
+                  fontSize: 12.5,
+                  fontWeight: active ? '600' : '500',
+                }}
+              >
+                {opt.label}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{
+                  color: active ? C.accent : C.dim,
+                  fontSize: 10.5,
+                  fontWeight: '600',
+                  marginTop: 1,
+                }}
+              >
+                {opt.hint}
+              </Text>
+            </View>
+          ) : (
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={{
+                flexShrink: 1,
+                color: active ? C.text : C.mute,
+                fontSize: 12.5,
+                fontWeight: active ? '600' : '500',
+              }}
+            >
+              {opt.label}
+            </Text>
+          )}
         </Pressable>
       );
     })}

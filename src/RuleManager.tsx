@@ -344,7 +344,6 @@ export default function RuleManager({
               onPress={() => batchEnable(false)}
             />
             <Btn
-              style={{ flex: 1 }}
               size="xs"
               kind="danger"
               icon="trash-outline"
@@ -380,7 +379,7 @@ export default function RuleManager({
             onPress={() => setFilter('restrict')}
           />
           <Tag label="Alert" count={counts.alert} active={filter === 'alert'} onPress={() => setFilter('alert')} />
-          {counts.off > 0 ? (
+          {counts.off > 0 || filter === 'off' ? (
             <Tag label="Off" count={counts.off} active={filter === 'off'} onPress={() => setFilter('off')} />
           ) : null}
         </ScrollView>
@@ -554,7 +553,7 @@ export default function RuleManager({
                       <Ionicons name="apps-outline" size={15} color={C.accent} />
                       <T semi>App Scope</T>
                     </Row>
-                    <T size={12} color={C.mute} style={{ marginTop: 2 }}>
+                    <T size={12} color={C.mute} numberOfLines={2} style={{ marginTop: 2 }}>
                       {f.apps.length === 0
                         ? 'Applies to all monitored apps'
                         : f.apps.map(appName).join(', ')}

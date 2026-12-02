@@ -108,8 +108,8 @@ export default function Apps() {
                 { label: 'System', value: 'system' },
               ]}
             />
-            <Row style={{ justifyContent: 'space-between', paddingTop: 2 }}>
-              <Row style={{ gap: 6 }}>
+            <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingTop: 2 }}>
+              <Row style={{ gap: 6, flexWrap: 'wrap' }}>
                 <Badge
                   dot
                   label={`${statsSummary.monitored}/${statsSummary.total} monitored`}
@@ -136,8 +136,20 @@ export default function Apps() {
             <EmptyState
               icon="apps-outline"
               title="No apps match"
-              subtitle="Pull down to refresh your installed apps list or clear the search filter."
-              action={q ? <Btn size="sm" kind="secondary" title="Clear search" onPress={() => setQ('')} /> : undefined}
+              subtitle="Pull down to refresh your installed apps list or clear the active filters."
+              action={
+                q || kind !== 'all' ? (
+                  <Btn
+                    size="sm"
+                    kind="secondary"
+                    title="Reset filters"
+                    onPress={() => {
+                      setQ('');
+                      setKind('all');
+                    }}
+                  />
+                ) : undefined
+              }
             />
           )
         }
@@ -189,12 +201,7 @@ export default function Apps() {
                         else run();
                       }}
                     />
-                    <Pressable
-                      hitSlop={8}
-                      onPress={() => router.push({ pathname: '/detail/[pkg]', params: { pkg: a.pkg } })}
-                    >
-                      <Ionicons name="chevron-forward" size={16} color={C.dim} />
-                    </Pressable>
+                    <Ionicons name="chevron-forward" size={16} color={C.dim} />
                   </Row>
                 </Row>
               </Card>

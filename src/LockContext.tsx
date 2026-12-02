@@ -48,7 +48,30 @@ export function LockProvider({ children }: { children: ReactNode }) {
   const [bioAvailable, setBioAvailable] = useState(false);
   const pendingCb = useRef<(() => void) | undefined>(undefined);
   const authenticating = useRef(false);
+  const inflightRef = useRef<Promise<{ ok: boolean; error?: string }> | null>(null);
+  const unlockedRef = useRef(unlocked);
+  const modeRef = useRef<PinMode>(mode);
   const shake = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    unlockedRef.current = unlocked;
+  }, [unlocked]);
+
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  const checkBio = useCallback(async (): Promise<boolean> => {
+    try {
+      const hasHw = await LocalAuthentication.hasHardwareAsync();
+      const enrolled = hasHw && (await LocalAuthentication.isEnrolledAsync());
+      setBioAvailable(enrolled);
+      return enrolled;
+    } catch {
+      setBioAvailable(false);
+      return false;
+    }
+  }, []);
 
   const triggerShake = useCallback(() => {
     shake.setValue(0);
@@ -66,22 +89,28 @@ export function LockProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    checkBio();
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         refreshLock();
+        checkBio();
       }
       if (state === 'background' && !authenticating.current) {
+        unlockedRef.current = false;
+        modeRef.current = null;
         setUnlocked(false);
         setMode(null);
         setPin('');
         setFirstPin('');
         setErr('');
+        pendingCb.current = undefined;
       }
     });
     return () => sub.remove();
-  }, [refreshLock]);
+  }, [refreshLock, checkBio]);
 
   const closeModal = () => {
+    modeRef.current = null;
     setMode(null);
     setPin('');
     setFirstPin('');
@@ -91,6 +120,8 @@ export function LockProvider({ children }: { children: ReactNode }) {
 
   const completeSuccess = (toastMsg?: string) => {
     const cb = pendingCb.current;
+    unlockedRef.current = true;
+    modeRef.current = null;
     setUnlocked(true);
     setMode(null);
     setPin('');
@@ -101,63 +132,129 @@ export function LockProvider({ children }: { children: ReactNode }) {
     cb?.();
   };
 
-  const tryBiometric = useCallback(async (hasPinFallback: boolean): Promise<boolean> => {
-    authenticating.current = true;
-    try {
-      const hasHw = await LocalAuthentication.hasHardwareAsync();
-      const enrolled = hasHw && (await LocalAuthentication.isEnrolledAsync());
-      setBioAvailable(enrolled);
-      if (enrolled) {
-        const res = await LocalAuthentication.authenticateAsync({
-          promptMessage: 'Unlock WordGuard',
-          cancelLabel: hasPinFallback ? 'Use PIN' : 'Cancel',
-          disableDeviceFallback: hasPinFallback,
-        });
-        if (res.success) {
-          return true;
-        }
+  const tryBiometric = useCallback(
+    (hasPinFallback: boolean): Promise<{ ok: boolean; error?: string }> => {
+      if (authenticating.current && inflightRef.current) {
+        return inflightRef.current;
       }
-    } catch {
-    } finally {
-      authenticating.current = false;
-    }
-    return false;
-  }, []);
+      authenticating.current = true;
+      const run = (async (): Promise<{ ok: boolean; error?: string }> => {
+        try {
+          // Let navigation/resume transitions settle before checking & attaching BiometricPrompt.
+          await new Promise((r) => setTimeout(r, 80));
+          if (AppState.currentState !== 'active') {
+            return { ok: false, error: 'backgrounded' };
+          }
+          const enrolled = await checkBio();
+          if (!enrolled) {
+            return { ok: false, error: 'not_enrolled' };
+          }
+          if (AppState.currentState !== 'active') {
+            return { ok: false, error: 'backgrounded' };
+          }
+
+          const opts: LocalAuthentication.LocalAuthenticationOptions = {
+            promptMessage: 'Unlock WordGuard',
+            cancelLabel: hasPinFallback ? 'Use PIN' : 'Cancel',
+            disableDeviceFallback: hasPinFallback,
+          };
+          let res = await LocalAuthentication.authenticateAsync(opts);
+          if (
+            !res.success &&
+            (res.error === 'app_cancel' || res.error === 'system_cancel') &&
+            AppState.currentState === 'active'
+          ) {
+            await new Promise((r) => setTimeout(r, 180));
+            if (AppState.currentState === 'active') {
+              res = await LocalAuthentication.authenticateAsync(opts);
+            }
+          }
+          if (res.success) {
+            return { ok: true };
+          }
+          return { ok: false, error: res.error };
+        } catch {
+          return { ok: false, error: 'unknown' };
+        } finally {
+          authenticating.current = false;
+          inflightRef.current = null;
+        }
+      })();
+      inflightRef.current = run;
+      return run;
+    },
+    [checkBio]
+  );
 
   const openPinSetup = useCallback((onSuccess?: () => void) => {
     pendingCb.current = onSuccess;
     setFirstPin('');
     setPin('');
     setErr('');
+    modeRef.current = 'setup';
     setMode('setup');
   }, []);
 
   const requireUnlock = useCallback(
     async (onSuccess?: () => void) => {
+      if (authenticating.current && inflightRef.current) {
+        if (onSuccess) pendingCb.current = onSuccess;
+        while (authenticating.current && inflightRef.current) {
+          await inflightRef.current;
+        }
+        if (unlockedRef.current || modeRef.current !== null || AppState.currentState !== 'active') {
+          return;
+        }
+      } else {
+        pendingCb.current = onSuccess;
+      }
+
       const cfg = WG.getSettings();
-      if (!cfg.lockEnabled || unlocked) {
-        onSuccess?.();
+      if (!cfg.lockEnabled || unlockedRef.current) {
+        const cb = pendingCb.current;
+        pendingCb.current = undefined;
+        cb?.();
+        return;
+      }
+      if (AppState.currentState !== 'active') {
+        pendingCb.current = undefined;
         return;
       }
 
+      let bioError: string | undefined;
+
       if (cfg.lockBiometric) {
-        const ok = await tryBiometric(cfg.hasPin);
-        if (ok) {
+        const res = await tryBiometric(cfg.hasPin);
+        if (res.ok) {
+          const cb = pendingCb.current;
+          pendingCb.current = undefined;
+          unlockedRef.current = true;
+          modeRef.current = null;
           setUnlocked(true);
           setMode(null);
-          onSuccess?.();
+          setErr('');
+          cb?.();
+          return;
+        }
+        bioError = res.error;
+        if (AppState.currentState !== 'active') {
+          pendingCb.current = undefined;
+          unlockedRef.current = false;
+          setUnlocked(false);
           return;
         }
       }
 
       if (cfg.hasPin) {
-        pendingCb.current = onSuccess;
         setPin('');
-        setErr('');
+        setErr(bioError === 'lockout' ? 'Biometrics locked out. Enter PIN.' : '');
+        modeRef.current = 'verify';
         setMode('verify');
+      } else {
+        pendingCb.current = undefined;
       }
     },
-    [unlocked, tryBiometric]
+    [tryBiometric]
   );
 
   const submitPin = (val = pin) => {
@@ -217,6 +314,7 @@ export function LockProvider({ children }: { children: ReactNode }) {
         requireUnlock,
         openPinSetup,
         lockNow: () => {
+          unlockedRef.current = false;
           setUnlocked(false);
           showToast('Vault locked', 'accent');
         },
@@ -337,8 +435,14 @@ export function LockProvider({ children }: { children: ReactNode }) {
                           key={k}
                           style={{ flex: 1 }}
                           onPress={async () => {
-                            const ok = await tryBiometric(true);
-                            if (ok) completeSuccess();
+                            const res = await tryBiometric(true);
+                            if (res.ok) {
+                              completeSuccess();
+                            } else if (AppState.currentState !== 'active') {
+                              closeModal();
+                            } else if (res.error === 'lockout') {
+                              setErr('Biometrics locked out. Enter PIN.');
+                            }
                           }}
                         >
                           <View

@@ -61,8 +61,9 @@ export default function Dashboard() {
           duration: 1800,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
+          isInteraction: false,
         }),
-        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: true, isInteraction: false }),
       ])
     );
     loop.start();
@@ -107,17 +108,19 @@ export default function Dashboard() {
       showToast(`"${word}" is already in global rules`, 'warn');
       return;
     }
-    WG.saveRule({
-      word,
-      mode: quickMode,
-      misspell: true,
-      variants: [],
-      apps: [],
-      enabled: true,
+    requireUnlock(() => {
+      WG.saveRule({
+        word,
+        mode: quickMode,
+        misspell: true,
+        variants: [],
+        apps: [],
+        enabled: true,
+      });
+      setQuick('');
+      refreshRules();
+      showToast(`Added "${word}" (${quickMode})`, 'ok');
     });
-    setQuick('');
-    refreshRules();
-    showToast(`Added "${word}" (${quickMode})`, 'ok');
   };
 
   const requestNotif = async () => {
@@ -282,9 +285,9 @@ export default function Dashboard() {
             }, 'Protection resumed')}
           />
         ) : (
-          <Row style={{ marginTop: 14, gap: 8 }}>
+          <Row style={{ marginTop: 14, gap: 6 }}>
             <Btn
-              style={{ flex: 1 }}
+              style={{ flex: 1.15 }}
               size="sm"
               kind="secondary"
               icon="timer-outline"
@@ -292,7 +295,7 @@ export default function Dashboard() {
               onPress={() => requireUnlock(act(() => WG.pause(15), 'Paused for 15 minutes'))}
             />
             <Btn
-              style={{ flex: 1 }}
+              style={{ flex: 1.15 }}
               size="sm"
               kind="secondary"
               icon="hourglass-outline"
@@ -375,6 +378,7 @@ export default function Dashboard() {
         <SegmentedControl
           value={quickMode}
           onChange={setQuickMode}
+          equalWidth={false}
           options={[
             { label: 'Alert & Restrict', value: 'both', icon: 'shield-checkmark-outline' },
             { label: 'Restrict', value: 'restrict', icon: 'ban-outline' },
