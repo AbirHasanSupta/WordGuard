@@ -9,6 +9,7 @@ object Matcher {
   private val latin = Regex("^[A-Za-z]+$")
   private val tokenRe = Regex("[\\p{L}\\p{M}\\p{N}@\$!*#%?]+")
   private val spacedRunRe = Regex("(?<!$B)[\\p{L}\\p{N}@\$!*#%?](?:[ ._*\\-]+[\\p{L}\\p{N}@\$!*#%?]){3,}(?!$B)")
+  private val sepRe = Regex("[ ._*\\-]+")
   private val diacritics = Regex("\\p{M}+")
   private val suffixes = listOf("ers", "ing", "ed", "er", "es", "in", "s", "y")
   private val leet = mapOf(
@@ -157,6 +158,31 @@ object Matcher {
     return out
   }
 
+  private fun isConsonantOnlyLatin(s: String): Boolean =
+    s.isNotEmpty() && s.all { it in 'a'..'z' && it !in "aeiouy" }
+
+  private fun matchesFormEdits(
+    raw: String,
+    target: String,
+    squeezedRaw: String,
+    squeezedTarget: String
+  ): Boolean {
+    if (target.length < 4) return false
+    if (isSingleTransposition(raw, target)) return true
+    if (target.length in 4..5) {
+      // Only allow ASCII consonant-only disemvoweling (e.g. fck, sht, btch) so real short words like mai/cut/rap don't collide.
+      return isOneDeletedChar(raw, target) && raw.firstOrNull() == target.first() && isConsonantOnlyLatin(raw) && target.all { it in 'a'..'z' }
+    }
+    if (target.length in 6..8) {
+      return raw.firstOrNull() == target.first() && minOf(raw.length, target.length) >= 5 && osa(raw, target, 1) <= 1
+    }
+    if (target.length >= 9) {
+      if (minOf(raw.length, target.length) >= 7 && osa(raw, target, 2) <= 2) return true
+      if (minOf(squeezedRaw.length, squeezedTarget.length) >= 8 && osa(squeezedRaw, squeezedTarget, 2) <= 2) return true
+    }
+    return false
+  }
+
   private fun matchesToken(token: String, target: String, suffix: Boolean, allowEditDistance: Boolean): Boolean {
     val lw = leetFold(target)
     if (lw.length <= 2) return false
@@ -164,47 +190,19 @@ object Matcher {
     val pw = phoneticFold(target)
     val pws = squeeze(pw)
 
-    val leetCands = stemCandidates(leetFold(token), suffix)
-    val phonCands = stemCandidates(phoneticFold(token), suffix)
+    val rawLeet = leetFold(token)
+    val rawPhon = phoneticFold(token)
 
-    for (tw in leetCands) {
-      val ts = squeeze(tw)
-      if (ts == lws) return true
-      if (!allowEditDistance) continue
-      if (isSingleTransposition(tw, lw)) return true
-      when {
-        lw.length == 3 -> {
-          if (tw.length >= 4 && isOneDeletedChar(lw, tw) && tw.firstOrNull() == lw.first()) return true
-        }
-        lw.length == 4 -> {
-          if (isOneDeletedChar(tw, lw) && tw.firstOrNull() == lw.first()) return true
-          if (isOneDeletedChar(lw, tw) && tw.firstOrNull() == lw.first()) return true
-        }
-        lw.length == 5 -> {
-          if (isOneDeletedChar(tw, lw) && tw.firstOrNull() == lw.first()) return true
-          if (osa(tw, lw, 1) <= 1 && tw.firstOrNull() == lw.first()) return true
-        }
-        lw.length in 6..7 -> {
-          if (minOf(tw.length, lw.length) >= 5 && osa(tw, lw, 1) <= 1) return true
-          if (minOf(ts.length, lws.length) >= 5 && osa(ts, lws, 1) <= 1) return true
-        }
-        else -> {
-          if (minOf(tw.length, lw.length) >= 6 && osa(tw, lw, 2) <= 2) return true
-          if (minOf(ts.length, lws.length) >= 6 && osa(ts, lws, 2) <= 2) return true
-        }
-      }
-    }
+    // Suffix-stripped stems only match exact squeezed forms so stemming never compounds with edit distance.
+    if (stemCandidates(rawLeet, suffix).any { squeeze(it) == lws }) return true
+    if (stemCandidates(rawPhon, suffix).any { squeeze(it) == pws }) return true
+    if (!allowEditDistance) return false
 
-    for (tp in phonCands) {
-      val tps = squeeze(tp)
-      if (tps == pws) return true
-      if (!allowEditDistance) continue
-      if (isSingleTransposition(tp, pw)) return true
-      if (lw.length >= 6 && minOf(tp.length, pw.length) >= 5 && (osa(tp, pw, 1) <= 1 || (minOf(tps.length, pws.length) >= 5 && osa(tps, pws, 1) <= 1))) return true
-      if (lw.length >= 8 && minOf(tp.length, pw.length) >= 6 && (osa(tp, pw, 2) <= 2 || (minOf(tps.length, pws.length) >= 6 && osa(tps, pws, 2) <= 2))) return true
-    }
+    val rawLeetSq = squeeze(rawLeet)
+    if (matchesFormEdits(rawLeet, lw, rawLeetSq, lws)) return true
 
-    return false
+    // Phonetic fold already conflates sounds (oo->u, ee->i, ph->f, etc.); only allow adjacent transpositions on top of it, not OSA edits.
+    return pw.length >= 4 && isSingleTransposition(rawPhon, pw)
   }
 
   private fun build(w: String, fuzzy: Boolean, suffix: Boolean): String {
@@ -278,7 +276,7 @@ object Matcher {
         }
       }
       spacedRunRe.findAll(text).forEach { m ->
-        val collapsed = m.value.replace(Regex("[ ._*\\-]+"), "")
+        val collapsed = sepRe.replace(m.value, "")
         val s = m.range.first
         val e = m.range.last + 1
         val allowEditsForToken = editDistanceAtEnd || e < text.length
